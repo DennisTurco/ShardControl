@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>ShardControl.Checks</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ShardControl.Contracts\ShardControl.Contracts.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- WMI: usato solo su Windows, la libreria compila anche su Linux -->
+    <PackageReference Include="System.Management" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ShardControl.Tests" />
+  </ItemGroup>
+</Project>

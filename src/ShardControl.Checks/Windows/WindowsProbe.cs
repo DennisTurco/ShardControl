@@ -1,0 +1,173 @@
+using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using Microsoft.Extensions.Logging;
+using Microsoft.Win32;
+
+namespace ShardControl.Checks.Windows;
+
+/// <summary>
+/// Legge lo stato del PC con le interfacce ufficiali di Windows (WMI, registro, Windows Update Agent).
+/// Ogni lettura è indipendente: se una fallisce, il resto del check-up continua.
+/// </summary>
+[SupportedOSPlatform("windows")]
+public sealed class WindowsProbe(ILogger<WindowsProbe> logger)
+{
+    private const string DefenderScope = @"\\.\root\Microsoft\Windows\Defender";
+    private const string SecurityCenterScope = @"\\.\root\SecurityCenter2";
+    private const string FirewallScope = @"\\.\root\StandardCimv2";
+    private const string StorageScope = @"\\.\root\Microsoft\Windows\Storage";
+    private const string SmbScope = @"\\.\root\Microsoft\Windows\SMB";
+
+    /// <summary>Tempo massimo per cercare gli aggiornamenti: la ricerca può essere lenta.</summary>
+    private static readonly TimeSpan UpdateSearchTimeout = TimeSpan.FromSeconds(90);
+
+    public async Task<MachineSnapshot> CaptureAsync(CancellationToken ct)
+    {
+        var pendingUpdates = await TryAsync("aggiornamenti", () => CountPendingUpdatesAsync(ct));
+        return new MachineSnapshot(
+            MachineName: Environment.MachineName,
+            OsDescription: OsDescription(),
+            OsBuild: Environment.OSVersion.Version.Build,
+            Defender: Try("Defender", ReadDefender),
+            ThirdPartyAntivirus: Try("antivirus di terze parti", ReadThirdPartyAntivirus) ?? [],
+            Firewall: Try("firewall", ReadFirewall),
+            PendingUpdates: pendingUpdates,
+            Disk: Try("disco", ReadDisk),
+            UacEnabled: Try<bool?>("UAC", ReadUac),
+            Smb1Enabled: Try<bool?>("SMBv1", ReadSmb1),
+            // l'integrazione con Backup Manager arriva in un passo successivo
+            Backup: null);
+    }
+
+    private T? Try<T>(string what, Func<T> read)
+    {
+        try { return read(); }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Lettura non riuscita: {What}", what);
+            return default;
+        }
+    }
+
+    private async Task<T?> TryAsync<T>(string what, Func<Task<T>> read)
+    {
+        try { return await read(); }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Lettura non riuscita: {What}", what);
+            return default;
+        }
+    }
+
+    private static string OsDescription()
+    {
+        using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
+        var build = Environment.OSVersion.Version.Build;
+        // ProductName dice ancora "Windows 10" anche su Windows 11: si corregge con il numero di build
+        var product = (key?.GetValue("ProductName") as string ?? "Windows").Replace("Windows 10", build >= 22000 ? "Windows 11" : "Windows 10");
+        var display = key?.GetValue("DisplayVersion") as string;
+        return display is null ? product : $"{product} {display}";
+    }
+
+    private static DefenderStatus? ReadDefender()
+    {
+        var status = Wmi.First(DefenderScope, "SELECT AMServiceEnabled, RealTimeProtectionEnabled, AntivirusSignatureAge, FullScanAge FROM MSFT_MpComputerStatus");
+        if (status is null) return null;
+
+        var fullScanAge = Wmi.Long(status, "FullScanAge");
+        // 4294967295 (uint.MaxValue) significa "mai eseguita"
+        int? fullScanDays = fullScanAge is null || fullScanAge >= uint.MaxValue ? null : (int)fullScanAge;
+
+        var activeThreats = Wmi.Query(DefenderScope, "SELECT IsActive FROM MSFT_MpThreat").Count(t => Wmi.Bool(t, "IsActive"));
+
+        bool? cfa = null;
+        var pref = Wmi.First(DefenderScope, "SELECT EnableControlledFolderAccess FROM MSFT_MpPreference");
+        if (pref is not null)
+            cfa = Wmi.Long(pref, "EnableControlledFolderAccess") == 1; // 0 spento, 1 attivo, 2 solo controllo
+
+        return new DefenderStatus(
+            ServiceEnabled: Wmi.Bool(status, "AMServiceEnabled"),
+            RealTimeProtection: Wmi.Bool(status, "RealTimeProtectionEnabled"),
+            SignatureAgeDays: (int)(Wmi.Long(status, "AntivirusSignatureAge") ?? 0),
+            FullScanAgeDays: fullScanDays,
+            ActiveThreats: activeThreats,
+            ControlledFolderAccess: cfa);
+    }
+
+    private static IReadOnlyList<string> ReadThirdPartyAntivirus()
+    {
+        // SecurityCenter2 esiste solo sulle versioni client di Windows
+        return Wmi.Query(SecurityCenterScope, "SELECT displayName, productState FROM AntiVirusProduct")
+            .Select(p => (Name: p["displayName"] as string ?? "", State: Wmi.Long(p, "productState") ?? 0))
+            .Where(p => !p.Name.Contains("Defender", StringComparison.OrdinalIgnoreCase))
+            // bit 12-15 = stato: 1 attivo
+            .Where(p => ((p.State >> 12) & 0xF) == 1)
+            .Select(p => p.Name)
+            .Distinct()
+            .ToList();
+    }
+
+    private static IReadOnlyList<FirewallProfile> ReadFirewall() =>
+        Wmi.Query(FirewallScope, "SELECT Name, Enabled FROM MSFT_NetFirewallProfile")
+            .Select(p => new FirewallProfile(p["Name"] as string ?? "?", Wmi.Bool(p, "Enabled")))
+            .ToList();
+
+    private static Task<int?> CountPendingUpdatesAsync(CancellationToken ct)
+    {
+        // Windows Update Agent via COM: va eseguito su un thread dedicato e con un tempo massimo
+        var search = Task.Run<int?>(() =>
+        {
+            var sessionType = Type.GetTypeFromProgID("Microsoft.Update.Session");
+            if (sessionType is null) return null;
+            dynamic session = Activator.CreateInstance(sessionType)!;
+            try
+            {
+                dynamic searcher = session.CreateUpdateSearcher();
+                searcher.Online = false; // usa la cache locale: più veloce, niente traffico
+                dynamic result = searcher.Search("IsInstalled=0 and IsHidden=0 and Type='Software'");
+                return (int)result.Updates.Count;
+            }
+            finally
+            {
+                Marshal.FinalReleaseComObject(session);
+            }
+        }, ct);
+        return search.WaitAsync(UpdateSearchTimeout, ct);
+    }
+
+    private static DiskStatus ReadDisk()
+    {
+        var root = Path.GetPathRoot(Environment.SystemDirectory) ?? @"C:\";
+        var drive = new DriveInfo(root);
+
+        string? health = null;
+        try
+        {
+            // HealthStatus: 0 sano, 1 attenzione, 2 non sano. Si prende il caso peggiore tra i dischi.
+            var worst = Wmi.Query(StorageScope, "SELECT HealthStatus FROM MSFT_PhysicalDisk")
+                .Select(d => Wmi.Long(d, "HealthStatus") ?? 0)
+                .Where(h => h is 0 or 1 or 2)
+                .DefaultIfEmpty(0)
+                .Max();
+            health = worst switch { 2 => "Unhealthy", 1 => "Warning", _ => "Healthy" };
+        }
+        catch
+        {
+            // salute non leggibile: si valuta solo lo spazio
+        }
+
+        return new DiskStatus(health, drive.AvailableFreeSpace, drive.TotalSize);
+    }
+
+    private static bool? ReadUac()
+    {
+        using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System");
+        return key?.GetValue("EnableLUA") is int v ? v != 0 : true;
+    }
+
+    private static bool? ReadSmb1()
+    {
+        var cfg = Wmi.First(SmbScope, "SELECT EnableSMB1Protocol FROM MSFT_SmbServerConfiguration");
+        return cfg is null ? null : Wmi.Bool(cfg, "EnableSMB1Protocol");
+    }
+}

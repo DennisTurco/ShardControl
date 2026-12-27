@@ -1,0 +1,95 @@
+using System.Text.RegularExpressions;
+using ShardControl.Contracts;
+using ShardControl.Service.Storage;
+
+namespace ShardControl.Service.Cloud;
+
+/// <summary>
+/// Collegamento del PC a Shard: attivazione con il codice, segnale periodico, invio dei check-up.
+/// Senza collegamento il PC resta nella versione Base e non invia niente.
+/// </summary>
+public sealed partial class DeviceService(
+    GestioProClient client,
+    DeviceStateStore store,
+    TimeProvider time,
+    ILogger<DeviceService> logger)
+{
+    public static string AppVersion { get; } =
+        typeof(DeviceService).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
+
+    [GeneratedRegex("^SHRD-[A-Z0-9]{4}-[A-Z0-9]{4}$")]
+    private static partial Regex CodeFormat();
+
+    public bool IsConfigured => client.IsConfigured;
+
+    public DeviceState? Current => store.Load();
+
+    /// <summary>Normalizza il codice ("shrd 7kq2 m9xa" → "SHRD-7KQ2-M9XA") e dice se il formato è valido.</summary>
+    public static bool TryNormalizeCode(string? input, out string code)
+    {
+        var compact = new string((input ?? "").ToUpperInvariant().Where(char.IsLetterOrDigit).ToArray());
+        code = compact.Length == 12 && compact.StartsWith("SHRD") ? $"{compact[..4]}-{compact[4..8]}-{compact[8..]}" : "";
+        return CodeFormat().IsMatch(code);
+    }
+
+    public async Task<DeviceState> ActivateAsync(string code, string machineName, string osDescription, CancellationToken ct)
+    {
+        var response = await client.ActivateAsync(new DeviceActivationRequest(code, machineName, osDescription, AppVersion), ct);
+        var state = new DeviceState(
+            response.DeviceId,
+            store.ProtectToken(response.Token),
+            response.CustomerName,
+            response.Tier,
+            response.PlanSource,
+            response.PlanUntil,
+            time.GetUtcNow());
+        store.Save(state);
+        logger.LogInformation("PC attivato per {Customer} ({Tier})", state.CustomerName, state.Tier);
+        return state;
+    }
+
+    /// <summary>Scollega il PC: torna Base, lo storico locale resta.</summary>
+    public void Deactivate() => store.Clear();
+
+    public async Task HeartbeatAsync(int? lastScore, CancellationToken ct)
+    {
+        if (Current is not { } state) return;
+        try
+        {
+            var response = await client.HeartbeatAsync(store.Token(state), new HeartbeatRequest(AppVersion, lastScore), ct);
+            store.Save(state with
+            {
+                Tier = response.Tier,
+                PlanSource = response.PlanSource,
+                PlanUntil = response.PlanUntil,
+                CustomerName = response.CustomerName ?? state.CustomerName,
+                LastSync = time.GetUtcNow(),
+            });
+        }
+        catch (DeviceRevokedException)
+        {
+            // contratto scaduto o PC revocato da Shard: si torna Base senza perdere lo storico
+            logger.LogWarning("Collegamento revocato da Shard: il PC torna alla versione Base");
+            Deactivate();
+        }
+    }
+
+    public async Task UploadAsync(CheckupReport report, CancellationToken ct)
+    {
+        if (Current is not { } state || state.Tier == Tier.Base) return;
+        try
+        {
+            await client.UploadCheckupAsync(store.Token(state), report, ct);
+            store.Save(state with { LastSync = time.GetUtcNow() });
+        }
+        catch (DeviceRevokedException)
+        {
+            Deactivate();
+        }
+        catch (GestioProUnavailableException ex)
+        {
+            // si riprova al prossimo check-up
+            logger.LogInformation("Invio del check-up rimandato: {Reason}", ex.Message);
+        }
+    }
+}

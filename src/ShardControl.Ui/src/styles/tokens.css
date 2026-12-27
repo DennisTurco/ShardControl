@@ -1,0 +1,29 @@
+/* Shard Design System 2.0 · variante espressiva, tema scuro (vault: Comune/shard-tokens.css). */
+@font-face { font-family: "Space Grotesk"; src: url("/fonts/space-grotesk.woff2") format("woff2"); font-weight: 300 700; font-display: swap; }
+@font-face { font-family: "Raleway"; src: url("/fonts/raleway.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+
+:root {
+  /* palette ufficiale */
+  --shard-blue: #0984E2; --shard-blue-light: #45AAF2; --shard-black: #000000;
+  --shard-dark: #121212; --shard-yellow: #FFFF00; --shard-gray: #686868;
+
+  /* interfaccia (espressiva · scuro) */
+  --bg: #000000; --bg-alt: #0A0A0A; --surface: #141414; --surface-2: #1B1B1B;
+  --border: #2C2C2C; --border-strong: #3A3A3A;
+  --text: #F2F2F2; --muted: #A8A8A8; --faint: #686868;
+  --primary: #0984E2; --primary-2: #45AAF2; --primary-tint: rgba(69,170,242,.14); --accent-text: #45AAF2;
+  --ok: #2BD9A0; --warn: #FFA31A; --crit: #FF4D5E; --off: #686868;
+  --brand-tag: #FFFF00; --brand-tag-text: #000;
+
+  --font-display: "Space Grotesk", system-ui, sans-serif;
+  --font-text: "Raleway", system-ui, sans-serif;
+  --font-mono: Consolas, "Cascadia Mono", ui-monospace, monospace;
+
+  --r-xs: 2px; --r-sm: 4px; --cut: 12px; --skew: -14deg;
+  --dur-fast: 120ms; --dur: 200ms; --dur-slow: 360ms;
+  --ease-out: cubic-bezier(.2,.8,.2,1); --ease-in-out: cubic-bezier(.65,0,.35,1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}

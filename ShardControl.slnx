@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ShardControl.Checks/ShardControl.Checks.csproj" />
+    <Project Path="src/ShardControl.Contracts/ShardControl.Contracts.csproj" />
+    <Project Path="src/ShardControl.Service/ShardControl.Service.csproj" />
+    <Project Path="src/ShardControl.Tray/ShardControl.Tray.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ShardControl.Tests/ShardControl.Tests.csproj" />
+  </Folder>
+</Solution>
