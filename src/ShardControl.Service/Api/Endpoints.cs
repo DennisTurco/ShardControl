@@ -16,7 +16,7 @@ public static class Endpoints
 
         var api = app.MapGroup("/api").AddEndpointFilter<LocalTokenFilter>();
 
-        api.MapGet("/status", (CheckupService checkups, IScanService scans, DeviceService device) => Results.Ok(BuildStatus(checkups, scans, device)));
+        api.MapGet("/status", (CheckupService checkups, IScanService scans, DeviceService device, EmergencyService emergency) => Results.Ok(BuildStatus(checkups, scans, device) with { Isolated = emergency.Current.Isolated }));
 
         api.MapPost("/checkup", async (CheckupService checkups, CancellationToken ct) => Results.Ok(await checkups.RunAsync(ct)));
 

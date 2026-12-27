@@ -46,6 +46,9 @@ builder.Services.AddSingleton<LocalTokenFilter>();
 builder.Services.AddSingleton<CheckupService>();
 builder.Services.AddSingleton<DeviceService>();
 builder.Services.AddSingleton<CustomerAreaService>();
+builder.Services.AddSingleton<InsightsStore>();
+builder.Services.AddSingleton<InsightsService>();
+builder.Services.AddSingleton<EmergencyService>();
 var gestioProHttp = builder.Services.AddHttpClient<GestioProClient>(c => c.Timeout = TimeSpan.FromSeconds(20));
 var portalHttp = builder.Services.AddHttpClient<CustomerPortalClient>(c => c.Timeout = TimeSpan.FromSeconds(20));
 
@@ -66,6 +69,8 @@ if (useSample)
     builder.Services.AddSingleton<ICheckSource, SampleCheckSource>();
     builder.Services.AddSingleton<IScanService, SampleScanService>();
     builder.Services.AddSingleton<IFixService, SampleFixService>();
+    builder.Services.AddSingleton<IInsightSource, SampleInsightSource>();
+    builder.Services.AddSingleton<INetworkIsolation, SampleNetworkIsolation>();
 }
 else if (OperatingSystem.IsWindows())
 {
@@ -73,6 +78,8 @@ else if (OperatingSystem.IsWindows())
     builder.Services.AddSingleton<ICheckSource, WindowsCheckSource>();
     builder.Services.AddSingleton<IScanService, DefenderScanService>();
     builder.Services.AddSingleton<IFixService, WindowsFixService>();
+    builder.Services.AddSingleton<IInsightSource, WindowsInsightSource>();
+    builder.Services.AddSingleton<INetworkIsolation, WindowsNetworkIsolation>();
 }
 
 builder.Services.AddSingleton<ISecretProtector>(_ =>
@@ -80,6 +87,7 @@ builder.Services.AddSingleton<ISecretProtector>(_ =>
 
 builder.Services.AddHostedService<CheckupScheduler>();
 builder.Services.AddHostedService<HeartbeatScheduler>();
+builder.Services.AddHostedService<InsightsCollector>();
 
 if (builder.Environment.IsDevelopment())
 {
@@ -109,6 +117,7 @@ app.UseStaticFiles();
 
 app.MapShardControlApi();
 app.MapCustomerAreaApi();
+app.MapInsightsApi();
 app.MapFallbackToFile("index.html");
 
 app.Run();

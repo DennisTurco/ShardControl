@@ -83,6 +83,7 @@ public sealed class FakeGestioPro(JsonSerializerOptions json, TimeProvider time)
             {
                 "heartbeat" when method == "POST" => Json(new HeartbeatResponse(p.Tier, p.Source, PlanUntil(p.Source), Customer)),
                 "checkups" when method == "POST" => new HttpResponseMessage(HttpStatusCode.NoContent),
+                "emergency" when method == "POST" => new HttpResponseMessage(HttpStatusCode.NoContent),
                 _ => new HttpResponseMessage(HttpStatusCode.NotFound),
             };
         }
@@ -189,7 +190,7 @@ public sealed class FakeGestioPro(JsonSerializerOptions json, TimeProvider time)
         var today = DateOnly.FromDateTime(now.UtcDateTime);
         DateTimeOffset Ago(double days, int hour = 10) => new DateTimeOffset(now.UtcDateTime.Date, TimeSpan.Zero).AddDays(-days).AddHours(hour);
         PortalUser User(string username, string email, string name, string surname) =>
-            new(Guid.NewGuid(), 3, username, email, name, surname, false, true);
+            new(Guid.NewGuid(), 3, username, email, name, surname, false, true, now.AddMonths(-14));
 
         return
         [
@@ -218,6 +219,7 @@ public sealed class FakeGestioPro(JsonSerializerOptions json, TimeProvider time)
                     new("Contratto di assistenza", $"fino al 31/12/{today.Year + 1}"),
                     new("Sito studiobianchi.it · pacchetto Premium", "10 €/mese"),
                     new("Backup Manager", "4 licenze"),
+                    new("Shard Control", "Pro, incluso nel contratto"),
                 ],
             },
             new()

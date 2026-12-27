@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import {
   ApiError, area, type AppStatus, type AreaStatus, type PortalActiveService, type PortalDashboard,
-  type PortalIntervention, type PortalTicket, type PortalUser,
+  type PortalIntervention, type PortalTicket,
 } from '../api'
 import { ShardLoader, ShardSymbol } from '../components/Icons'
 import { useToast } from '../components/ui'
 
-// Etichette come nel portale clienti di GestioPro (frontend/src/types/index.ts)
+// Etichette e categorie come in GestioPro (frontend/src/types/index.ts)
 const TICKET_STATUS: Record<number, [string, string]> = { 1: ['Da fare', 'off'], 2: ['In corso', 'warn'], 3: ['Completato', 'ok'], 4: ['Annullato', 'crit'] }
 const URGENCY: [number, string, string][] = [
   [1, 'Bassa', 'Bassa: posso aspettare'],
@@ -50,17 +50,9 @@ function Modal({ children, onClose, width = 520 }: { children: ReactNode; onClos
   )
 }
 
-export default function Area({ status, goPlans }: { status: AppStatus; goPlans: () => void }) {
-  const [state, setState] = useState<AreaStatus | null>(null)
-  const [error, setError] = useState<string | null>(null)
+interface AreaProps { status: AppStatus; areaState: AreaStatus | null; onAreaState: (s: AreaStatus) => void; goPlans: () => void; goProfile: () => void }
 
-  const load = useCallback(async () => {
-    try { setState(await area.status()); setError(null) }
-    catch (e) { setError((e as Error).message) }
-  }, [])
-  useEffect(() => { load() }, [load])
-
-  if (error && !state) return <div className="page"><div className="error">{error}</div></div>
+export default function Area({ status, areaState: state, onAreaState, goPlans, goProfile }: AreaProps) {
   if (!state) return <div className="page muted" style={{ display: 'flex', gap: 10, alignItems: 'center' }}><ShardLoader /> Caricamento…</div>
 
   if (!state.configured) {
@@ -68,15 +60,15 @@ export default function Area({ status, goPlans }: { status: AppStatus; goPlans: 
       <div className="page">
         <div className="ph"><div><div className="eyebrow">Solo per i clienti Shard</div><h2>Area cliente</h2></div></div>
         <div className="box" style={{ maxWidth: 520 }}>
-          <p className="muted" style={{ margin: 0 }}>Su questo PC il collegamento a Shard non è configurato, quindi l'area cliente non è disponibile. Puoi sempre usare il portale clienti dal browser.</p>
+          <p className="muted" style={{ margin: 0 }}>Su questo PC il collegamento a Shard non è configurato, quindi l'area cliente non è disponibile. Per contratto, ticket e assistenze chiama Shard al +39 327 625 7535.</p>
         </div>
       </div>
     )
   }
 
   return state.user
-    ? <Dashboard user={state.user} status={status} onState={setState} />
-    : <Login isShard={status.tier !== 'base'} goPlans={goPlans} onState={setState} />
+    ? <Dashboard status={status} onState={onAreaState} goProfile={goProfile} />
+    : <Login isShard={status.tier !== 'base'} goPlans={goPlans} onState={onAreaState} />
 }
 
 function Login({ isShard, goPlans, onState }: { isShard: boolean; goPlans: () => void; onState: (s: AreaStatus) => void }) {
@@ -104,7 +96,7 @@ function Login({ isShard, goPlans, onState }: { isShard: boolean; goPlans: () =>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
           <ShardSymbol size={22} /><b style={{ fontFamily: 'var(--font-display)', letterSpacing: '.2em' }}>SHARD</b><span className="muted" style={{ fontSize: 12 }}>· area cliente</span>
         </div>
-        <p className="muted" style={{ fontSize: 13, margin: '0 0 14px' }}>Contratto, assistenze, ticket, servizi e profilo. Accedi con le credenziali del portale clienti: l'accesso resta memorizzato su questo PC.</p>
+        <p className="muted" style={{ fontSize: 13, margin: '0 0 14px' }}>Contratto, assistenze, ticket, servizi e profilo. Accedi con le credenziali che ti ha dato Shard: l'accesso resta memorizzato su questo PC.</p>
         <label>Email o username<input value={username} onChange={e => setUsername(e.target.value)} autoComplete="username" autoFocus /></label>
         <label>Password<input type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password" /></label>
         {error && <div className="error" style={{ margin: '0 0 12px' }}>{error}</div>}
@@ -121,7 +113,7 @@ function Login({ isShard, goPlans, onState }: { isShard: boolean; goPlans: () =>
 
 type Dialog = null | 'ticket' | 'contract' | 'tickets' | 'interventions'
 
-function Dashboard({ user, status, onState }: { user: PortalUser; status: AppStatus; onState: (s: AreaStatus) => void }) {
+function Dashboard({ status, onState, goProfile }: { status: AppStatus; onState: (s: AreaStatus) => void; goProfile: () => void }) {
   const toast = useToast()
   const [data, setData] = useState<PortalDashboard | null>(null)
   const [services, setServices] = useState<PortalActiveService[] | null>(null)
@@ -155,6 +147,8 @@ function Dashboard({ user, status, onState }: { user: PortalUser; status: AppSta
   }
 
   const c = data.contract
+  // il piano di questo PC vale solo se il PC è collegato allo stesso cliente che ha fatto l'accesso
+  const sameCustomer = status.tier !== 'base' && status.customerName === (data.companyName || `${data.name} ${data.surname}`)
   const attention = c?.status === 'In scadenza' || c?.status === 'Scaduto'
   const live = data.interventionInProgress
 
@@ -178,7 +172,7 @@ function Dashboard({ user, status, onState }: { user: PortalUser; status: AppSta
             <div style={{ marginTop: 10 }}>
               <b>{c.title}</b>
               <div className="muted" style={{ fontSize: 13, marginTop: 4 }}>N. {c.number} · scadenza {day(c.endDate)}</div>
-              <div className="muted" style={{ fontSize: 12.5, marginTop: 8 }}>Shard Control: <b style={{ color: 'var(--text)' }}>{shardControlPlan(status)}</b></div>
+              {sameCustomer && <div className="muted" style={{ fontSize: 12.5, marginTop: 8 }}>Shard Control su questo PC: <b style={{ color: 'var(--text)' }}>{shardControlPlan(status)}</b></div>}
             </div>
           ) : <p className="muted" style={{ margin: '10px 0 0', fontSize: 13.5 }}>Non hai ancora un contratto di assistenza attivo. Con il contratto hai anche Shard Control Pro incluso.</p>}
         </div>
@@ -206,15 +200,17 @@ function Dashboard({ user, status, onState }: { user: PortalUser; status: AppSta
           <div className="box">
             <div className="eyebrow">Servizi attivi</div>
             {services?.map(s => <div className="r" key={s.name}><span>{s.name}</span><b>{s.detail}</b></div>)}
+            {services?.length === 0 && <p className="muted" style={{ margin: '10px 0 0', fontSize: 13.5 }}>Nessun servizio attivo.</p>}
+            {/* senza l'elenco di GestioPro si mostra quello che si sa da qui */}
             {!services && c && c.status !== 'Scaduto' && <div className="r"><span>Contratto di assistenza</span><b>fino al {day(c.endDate)}</b></div>}
-            <div className="r"><span>Shard Control</span><b>{shardControlPlan(status)}</b></div>
+            {!services && sameCustomer && <div className="r"><span>Shard Control</span><b>{shardControlPlan(status)}</b></div>}
           </div>
           <div className="box">
             <div className="eyebrow">Collegamenti</div>
             <div style={{ display: 'grid', gap: 6, marginTop: 10, justifyItems: 'start' }}>
               <button className="btn line sm" onClick={() => setDialog('tickets')}>Storico ticket</button>
               <button className="btn line sm" onClick={() => setDialog('interventions')}>Storico assistenze</button>
-              <button className="btn line sm" onClick={() => document.getElementById('area-profile')?.scrollIntoView({ behavior: 'smooth' })}>Il mio profilo e password</button>
+              <button className="btn line sm" onClick={goProfile}>Impostazioni profilo</button>
             </div>
           </div>
         </div>
@@ -231,8 +227,7 @@ function Dashboard({ user, status, onState }: { user: PortalUser; status: AppSta
         </div>
       )}
 
-      <Profile user={user} dashboard={data} onState={onState} onError={handle} />
-      <p className="muted" style={{ fontSize: 12, marginTop: 12 }}>Sono le stesse informazioni del portale clienti di Shard, raggiungibile anche dal browser (es. da telefono o Mac).</p>
+      <p className="muted" style={{ fontSize: 12, marginTop: 12 }}>Sono i dati che Shard tiene per te: contratto, ticket e assistenze sono sempre aggiornati.</p>
 
       {dialog === 'ticket' && <TicketDialog onClose={() => setDialog(null)} onError={handle} onSent={t => { setDialog(null); toast('Ticket aperto: ti contatteremo al più presto', `Ticket #${t.id}`); reload() }} />}
       {dialog === 'contract' && <ContractDialog hasContract={!!c} onClose={() => setDialog(null)} onError={handle} />}
@@ -311,7 +306,7 @@ function HistoryDialog({ kind, onClose }: { kind: 'tickets' | 'interventions'; o
   useEffect(() => {
     (kind === 'tickets' ? area.tickets() : area.interventions())
       .then(setRows)
-      .catch(e => setError(e instanceof ApiError && e.status === 404 ? 'Lo storico non è ancora disponibile nell\'app: lo trovi nel portale clienti dal browser.' : (e as Error).message))
+      .catch(e => setError(e instanceof ApiError && e.status === 404 ? 'Lo storico non è ancora disponibile: chiedilo a Shard.' : (e as Error).message))
   }, [kind])
 
   return (
@@ -343,66 +338,5 @@ function HistoryDialog({ kind, onClose }: { kind: 'tickets' | 'interventions'; o
       </div>
       <div className="mfoot"><button className="btn line" onClick={onClose}>Chiudi</button></div>
     </Modal>
-  )
-}
-
-function Profile({ user, dashboard, onState, onError }: { user: PortalUser; dashboard: PortalDashboard; onState: (s: AreaStatus) => void; onError: (e: unknown) => Promise<void> }) {
-  const toast = useToast()
-  const [p, setP] = useState({ name: user.name, surname: user.surname, email: user.email, username: user.username, emailNotificationsEnabled: user.emailNotificationsEnabled })
-  const [pw, setPw] = useState({ old: '', next: '', confirm: '' })
-  const [profileError, setProfileError] = useState<string | null>(null)
-  const [pwError, setPwError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-
-  const fail = async (e: unknown, set: (m: string) => void) => {
-    if (e instanceof ApiError && e.status === 401) await onError(e)
-    else set((e as Error).message)
-  }
-
-  async function saveProfile() {
-    setBusy(true); setProfileError(null)
-    try { onState(await area.updateProfile(p)); toast('Modifiche salvate', 'I tuoi dati sono aggiornati anche per Shard.') }
-    catch (e) { await fail(e, setProfileError) }
-    finally { setBusy(false) }
-  }
-
-  async function changePassword() {
-    setPwError(null)
-    if (pw.next.length < 6) { setPwError('La nuova password deve avere almeno 6 caratteri'); return }
-    if (pw.next !== pw.confirm) { setPwError('Le due password nuove non coincidono'); return }
-    setBusy(true)
-    try { await area.changePassword(pw.old, pw.next); setPw({ old: '', next: '', confirm: '' }); toast('Password aggiornata', 'Usala anche per il portale dal browser.') }
-    catch (e) { await fail(e, setPwError) }
-    finally { setBusy(false) }
-  }
-
-  const field = (label: string, key: 'name' | 'surname' | 'email' | 'username') =>
-    <label className="fld">{label}<input value={p[key]} onChange={e => setP({ ...p, [key]: e.target.value })} /></label>
-
-  return (
-    <div className="cols2 even" id="area-profile">
-      <div className="box">
-        <div className="eyebrow">Il mio profilo</div>
-        <div className="fgrid">{field('Nome', 'name')}{field('Cognome', 'surname')}{field('Email', 'email')}{field('Username', 'username')}</div>
-        <label className="check"><input type="checkbox" checked={p.emailNotificationsEnabled} onChange={e => setP({ ...p, emailNotificationsEnabled: e.target.checked })} /> Ricevi le notifiche per email</label>
-        <div className="fgrid">
-          <label className="fld">Ragione sociale<input value={dashboard.companyName ?? '—'} readOnly /></label>
-          <label className="fld">Telefono<input value={dashboard.phone} readOnly /></label>
-        </div>
-        <small className="muted" style={{ display: 'block', marginTop: 6, fontSize: 11.5 }}>Per cambiare ragione sociale o telefono scrivi a Shard.</small>
-        {profileError && <div className="error">{profileError}</div>}
-        <button className="btn sm" style={{ marginTop: 12 }} onClick={saveProfile} disabled={busy}>Salva modifiche</button>
-      </div>
-      <div className="box">
-        <div className="eyebrow">Password</div>
-        <div className="fgrid one">
-          <label className="fld">Password attuale<input type="password" value={pw.old} onChange={e => setPw({ ...pw, old: e.target.value })} autoComplete="current-password" /></label>
-          <label className="fld">Nuova password<input type="password" value={pw.next} onChange={e => setPw({ ...pw, next: e.target.value })} autoComplete="new-password" /></label>
-          <label className="fld">Conferma nuova password<input type="password" value={pw.confirm} onChange={e => setPw({ ...pw, confirm: e.target.value })} autoComplete="new-password" /></label>
-        </div>
-        {pwError && <div className="error">{pwError}</div>}
-        <button className="btn sm" style={{ marginTop: 12 }} onClick={changePassword} disabled={busy || !pw.old || !pw.next}>Cambia password</button>
-      </div>
-    </div>
   )
 }

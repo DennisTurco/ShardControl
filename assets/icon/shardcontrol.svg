@@ -1,19 +1,23 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <title>Shard Control</title>
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#18222e"/><stop offset="1" stop-color="#07090c"/></linearGradient>
-    <radialGradient id="glow" cx="0.85" cy="0.05" r="0.75"><stop offset="0" stop-color="#0984E2" stop-opacity=".55"/><stop offset="1" stop-color="#0984E2" stop-opacity="0"/></radialGradient>
-    <linearGradient id="sh" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#45AAF2"/><stop offset="1" stop-color="#0670C2"/></linearGradient>
-    <clipPath id="shell"><path d="M104 0H392L512 120V408A104 104 0 0 1 408 512H104A104 104 0 0 1 0 408V104A104 104 0 0 1 104 0Z"/></clipPath>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8FD0FC"/><stop offset=".35" stop-color="#1C8DE0"/><stop offset="1" stop-color="#04396B"/></linearGradient>
+    <linearGradient id="face" x1="0" y1="0" x2=".35" y2="1"><stop offset="0" stop-color="#4FB4F6"/><stop offset=".5" stop-color="#0984E2"/><stop offset="1" stop-color="#0559A3"/></linearGradient>
+    <linearGradient id="shard" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#D6ECFF"/></linearGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".16"/><stop offset="1" stop-color="#fff" stop-opacity=".03"/></linearGradient>
+    <path id="shield" d="M256 34C302 62 354 76 424 82C431 83 436 88 436 95V236C436 352 361 436 263 473C258 475 254 475 249 473C151 436 76 352 76 236V95C76 88 81 83 88 82C158 76 210 62 256 34Z"/>
+    <clipPath id="inner"><use href="#shield" transform="translate(256 262) scale(.9) translate(-256 -262)"/></clipPath>
   </defs>
-  <g clip-path="url(#shell)">
-    <rect width="512" height="512" fill="url(#bg)"/>
-    <rect width="512" height="512" fill="url(#glow)"/>
-    <rect x="0" y="0" width="150" height="10" fill="#45AAF2"/>
+  <use href="#shield" fill="url(#rim)"/>
+  <use href="#shield" transform="translate(256 262) scale(.9) translate(-256 -262)" fill="url(#face)"/>
+  <g clip-path="url(#inner)">
+    <path d="M0 0H256V512H0Z" fill="url(#sheen)"/>
   </g>
-  <path d="M256 82 400 136V252C400 344 339 414 256 438 173 414 112 344 112 252V136Z" fill="url(#sh)"/>
-  <path d="M256 82 400 136V252C400 344 339 414 256 438 173 414 112 344 112 252V136Z" fill="none" stroke="#fff" stroke-opacity=".18" stroke-width="6"/>
-  <g transform="translate(152.7 155.5) scale(.42)" fill="#fff">
+  <use href="#shield" transform="translate(256 262) scale(.9) translate(-256 -262)" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="2.5"/>
+  <g transform="translate(128 131) scale(.54)" fill="#033764" opacity=".3">
+    <path d="M105 192 388 18 347 156 105 360Z"/><path d="M178 326 382 168 341 302 125 470Z"/>
+  </g>
+  <g transform="translate(123.2 123.2) scale(.54)" fill="url(#shard)">
     <path d="M105 192 388 18 347 156 105 360Z"/><path d="M178 326 382 168 341 302 125 470Z"/>
   </g>
 </svg>

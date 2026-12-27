@@ -66,3 +66,47 @@ public sealed class HeartbeatScheduler(
         } while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 }
+
+/// <summary>
+/// Raccolta per statistiche, salute ed eventi: ogni minuto controlla le scansioni finite, ogni 15 minuti
+/// salva carico, disco, ore di accensione, minacce e spegnimenti improvvisi.
+/// </summary>
+public sealed class InsightsCollector(
+    InsightsService insights,
+    CheckupService checkups,
+    TimeProvider time,
+    ILogger<InsightsCollector> logger) : BackgroundService
+{
+    private static readonly TimeSpan Interval = TimeSpan.FromMinutes(15);
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        checkups.Completed += report => { insights.RecordCheckup(report); return Task.CompletedTask; };
+        checkups.Fixed += (before, after, fixes) => insights.RecordFixes(before, after, fixes);
+
+        await Task.Delay(TimeSpan.FromSeconds(8), time, stoppingToken);
+        try
+        {
+            if (checkups.Latest is { } latest) insights.SeedSampleHistory(latest.MachineName, latest.OsDescription);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Storico di prova non creato");
+        }
+
+        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1), time);
+        var tick = 0;
+        do
+        {
+            try
+            {
+                if (tick++ % (int)Interval.TotalMinutes == 0) await insights.CollectAsync(Interval, stoppingToken);
+                else insights.RecordScanIfFinished();
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex, "Raccolta dei dati del PC non riuscita");
+            }
+        } while (await timer.WaitForNextTickAsync(stoppingToken));
+    }
+}

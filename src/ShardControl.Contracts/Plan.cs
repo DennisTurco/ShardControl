@@ -32,6 +32,7 @@ public enum PlanSource
 /// <param name="CloudConfigured">Vero se è configurato l'indirizzo delle API di GestioPro.</param>
 /// <param name="LastSync">Ultimo invio riuscito a Shard.</param>
 /// <param name="AppVersion">Versione del servizio.</param>
+/// <param name="Isolated">Vero se il PC è isolato dalla rete con il pulsante di emergenza.</param>
 public sealed record AppStatus(
     Tier Tier,
     PlanSource PlanSource,
@@ -41,7 +42,8 @@ public sealed record AppStatus(
     ScanState Scan,
     bool CloudConfigured,
     DateTimeOffset? LastSync,
-    string AppVersion);
+    string AppVersion,
+    bool Isolated = false);
 
 /// <summary>Richiesta di attivazione dall'interfaccia: il codice dato da Shard.</summary>
 public sealed record ActivationRequest(string Code);

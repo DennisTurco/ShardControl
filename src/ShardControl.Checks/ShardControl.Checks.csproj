@@ -8,6 +8,8 @@
   <ItemGroup>
     <!-- WMI: usato solo su Windows, la libreria compila anche su Linux -->
     <PackageReference Include="System.Management" Version="10.0.16" />
+    <!-- registro eventi (stabilità, avvio): solo su Windows -->
+    <PackageReference Include="System.Diagnostics.EventLog" Version="10.0.16" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
   </ItemGroup>
   <ItemGroup>

@@ -74,6 +74,22 @@ public sealed partial class DeviceService(
         }
     }
 
+    /// <summary>Avvisa Shard dell'emergenza. Vero se l'avviso è arrivato (solo PC collegati).</summary>
+    public async Task<bool> ReportEmergencyAsync(int? lastScore, CancellationToken ct)
+    {
+        if (Current is not { } state || !IsConfigured) return false;
+        try
+        {
+            await client.ReportEmergencyAsync(store.Token(state), new EmergencyReportRequest(lastScore, null), ct);
+            return true;
+        }
+        catch (Exception ex) when (ex is GestioProUnavailableException or DeviceRevokedException or OperationCanceledException)
+        {
+            logger.LogWarning("Avviso di emergenza a Shard non inviato: {Reason}", ex.Message);
+            return false;
+        }
+    }
+
     public async Task UploadAsync(CheckupReport report, CancellationToken ct)
     {
         if (Current is not { } state || state.Tier == Tier.Base) return;

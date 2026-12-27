@@ -18,5 +18,8 @@ public sealed record DeviceActivationResponse(
 /// <summary>Risposta al segnale periodico: il livello può cambiare (es. contratto scaduto).</summary>
 public sealed record HeartbeatResponse(Tier Tier, PlanSource PlanSource, DateTimeOffset? PlanUntil, string? CustomerName);
 
+/// <summary>POST /api/v1/shard-control/devices/emergency: Shard riceve una notifica (e un'email) prima che il PC si scolleghi.</summary>
+public sealed record EmergencyReportRequest(int? LastScore, string? Note);
+
 /// <summary>POST /api/v1/shard-control/devices/heartbeat</summary>
 public sealed record HeartbeatRequest(string AppVersion, int? LastScore);

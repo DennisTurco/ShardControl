@@ -18,6 +18,9 @@ public sealed class CheckupService(
     /// <summary>Avvisato dopo ogni check-up (per l'invio a Shard).</summary>
     public event Func<CheckupReport, Task>? Completed;
 
+    /// <summary>Avvisato dopo correzioni riuscite: punteggio prima, dopo, correzioni (per gli eventi).</summary>
+    public event Action<int, int, IReadOnlyList<FixResult>>? Fixed;
+
     public CheckupReport? Latest => latest ??= history.Latest();
 
     public async Task<CheckupReport> RunAsync(CancellationToken ct)
@@ -50,9 +53,13 @@ public sealed class CheckupService(
     {
         var known = Latest?.Checks.Any(c => c.Fix?.Id == fixId) == true || IsKnownFix(fixId);
         if (!known) return new FixResult(fixId, false, "Correzione non disponibile");
+        var before = Latest?.Score;
         var result = await fixes.ApplyAsync(fixId, ct);
         if (result.Success && result.OpenUri is null)
-            await RunAsync(ct); // aggiorna subito il punteggio
+        {
+            var after = await RunAsync(ct); // aggiorna subito il punteggio
+            Fixed?.Invoke(before ?? after.Score, after.Score, [result]);
+        }
         return result;
     }
 
@@ -75,6 +82,7 @@ public sealed class CheckupService(
                 : new FixResult(fix.Id, true, $"{check.Title}: da completare nella finestra di Windows", fix.Uri));
         }
         var after = await RunAsync(ct);
+        Fixed?.Invoke(before.Score, after.Score, results);
         return new FixAllResult(before.Score, after.Score, results, after);
     }
 

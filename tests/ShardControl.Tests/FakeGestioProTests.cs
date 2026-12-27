@@ -25,13 +25,11 @@ public sealed class FakeGestioProTests : IDisposable
         var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
             b.UseEnvironment(environment);
-            b.ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["ShardControl:DataDirectory"] = dir.Path,
-                ["ShardControl:UseSampleData"] = "true",
-                ["ShardControl:GestioProBaseUrl"] = "",
-                ["ShardControl:FakeGestioPro"] = "true",
-            }));
+            // UseSetting (not ConfigureAppConfiguration): Program.cs reads these values before the host is built
+            b.UseSetting("ShardControl:DataDirectory", dir.Path);
+            b.UseSetting("ShardControl:UseSampleData", "true");
+            b.UseSetting("ShardControl:GestioProBaseUrl", "");
+            b.UseSetting("ShardControl:FakeGestioPro", "true");
         });
         var client = factory.CreateClient();
         owned.Add(client);

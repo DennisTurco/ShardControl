@@ -44,6 +44,12 @@ public sealed class GestioProClient(HttpClient http, IOptions<ShardControlOption
                ?? throw new GestioProUnavailableException("Risposta al segnale vuota");
     }
 
+    public async Task ReportEmergencyAsync(string deviceToken, EmergencyReportRequest request, CancellationToken ct)
+    {
+        using var response = await SendAsync(HttpMethod.Post, "emergency", deviceToken, request, ct);
+        await EnsureSuccess(response);
+    }
+
     public async Task UploadCheckupAsync(string deviceToken, CheckupReport report, CancellationToken ct)
     {
         using var response = await SendAsync(HttpMethod.Post, "checkups", deviceToken, report, ct);

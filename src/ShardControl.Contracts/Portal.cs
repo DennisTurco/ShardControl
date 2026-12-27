@@ -19,7 +19,8 @@ public sealed record PortalUser(
     string Name,
     string Surname,
     bool IsDisabled,
-    bool EmailNotificationsEnabled);
+    bool EmailNotificationsEnabled,
+    DateTimeOffset? CreatedDate = null);
 
 /// <summary>GET /api/v1/portal/dashboard.</summary>
 public sealed record PortalDashboard(

@@ -23,7 +23,7 @@ Interfaccia (WebView2) ──/api──► Servizio (LocalSystem, 127.0.0.1) ─
 
 ## Icona
 
-`assets/icon/`: `shardcontrol.svg` (originale), `shardcontrol-small.svg` (scudo più grande, per 16-32 px), `shardcontrol.ico` (16-256 px, usata dall'eseguibile dell'app nella barra e dall'installer), PNG da 256 e 512 px. L'interfaccia usa la copia in `src/ShardControl.Ui/public/favicon.svg`.
+`assets/icon/`: `shardcontrol.svg` (originale: scudo blu con il simbolo di Shard, senza sfondo), `shardcontrol.ico` (16-256 px, usata dall'eseguibile dell'app nella barra e dall'installer), PNG da 256 e 512 px. L'interfaccia usa la copia in `src/ShardControl.Ui/public/favicon.svg`.
 
 ## Sviluppo su Ubuntu (dati di prova)
 
@@ -37,14 +37,26 @@ cd src/ShardControl.Service && dotnet run
 cd src/ShardControl.Ui && npm install && npm run dev
 ```
 
-In sviluppo (`appsettings.Development.json`, `FakeGestioPro: true`) il servizio usa un **GestioPro finto in memoria** per provare il giro completo senza rete. Fuori dall'ambiente Development è ignorato.
+In sviluppo il servizio parla con **GestioPro in locale** (`http://localhost:5164`, in `appsettings.Development.json`), che usa il database Docker di GestioPro:
+
+```bash
+# nel repo di GestioPro
+docker compose up -d db
+dotnet ef database update --project GestioPro.Infrastructure --startup-project GestioPro.Api
+dotnet run scripts/seed-shard-control-dev.cs          # dati di prova (si può rilanciare: rigenera anche i codici)
+dotnet run --project GestioPro.Api --launch-profile http
+```
+
+Codici di attivazione creati dallo script: `SHRD-TEST-BIA1` e `SHRD-TEST-BIA2` (Studio Bianchi, Pro col contratto), `SHRD-TEST-VER1` (contratto in scadenza), `SHRD-TEST-ROS1` (Pro con abbonamento), `SHRD-TEST-NER1` (Base). Area cliente: `mbianchi`, `lverdi`, `prossi`, `gneri`, password `password`.
+
+Senza GestioPro acceso si usa il **GestioPro finto in memoria**: `dotnet run --launch-profile FakeGestioPro` (solo ambiente Development, altrove è ignorato).
 
 | Prova | Cosa usare |
 | --- | --- |
-| Attivazione Pro (contratto) | `SHRD-TEST-PRO1` |
+| Attivazione Pro (contratto, finto) | `SHRD-TEST-PRO1` |
 | Attivazione Pro (abbonamento) | `SHRD-TEST-ABBO` |
 | Attivazione VIP | `SHRD-TEST-VIP1` |
-| Area cliente, contratto attivo e assistenza in corso | `mbianchi` (o `m.bianchi@studiobianchi.it`) |
+| Area cliente, contratto attivo e assistenza in corso (finto) | `mbianchi` (o `m.bianchi@studiobianchi.it`) |
 | Area cliente, contratto in scadenza / scaduto / nessuno | `lverdi` / `prossi` / `gneri` |
 
 Password di tutti gli utenti di prova: `password`. Ticket e modifiche al profilo restano in memoria fino al riavvio del servizio.
@@ -94,8 +106,12 @@ Fatto (fase 1, parte principale):
 - correzioni con un clic e "Correggi tutto" con punteggio prima e dopo;
 - scansioni rapida e completa con Defender;
 - storico locale e grafico a 90 giorni;
-- piani e attivazione con codice; segnale periodico e invio dei check-up a GestioPro (client pronto, endpoint ancora da fare in GestioPro);
+- piani e attivazione con codice; segnale periodico e invio dei check-up a GestioPro (endpoint fatti in GestioPro, provati col database Docker);
+- statistiche dei 12 mesi (Shard Score, minacce, spazio sul disco con la data in cui sarà pieno, tempo di avvio, energia stimata), dai dati che il PC registra ogni 15 minuti;
+- hardware (inventario da WMI e registro) e salute (carico, memoria, temperature leggibili, schermate blu, spegnimenti improvvisi, crash, avvio dal registro eventi; grafico della CPU a 7 giorni per Pro e VIP);
+- eventi: minacce di Defender, correzioni, scansioni, spegnimenti improvvisi, cali dello score, emergenze, con i passaggi;
+- pulsante di emergenza: avvisa Shard (PC collegati), disattiva le schede di rete fisiche, avvia una scansione rapida; "Ricollega la rete" riattiva solo quelle;
 - area cliente con le API del portale di GestioPro: accesso memorizzato sul PC, contratto, assistenza in corso, ticket (apertura e storico), storico assistenze, servizi attivi, prodotti consigliati, richiesta di rinnovo o stipula, profilo e password;
 - app nella barra (da provare su Windows).
 
-Da fare: endpoint in GestioPro, installer MSI con firma, integrazione con Backup Manager, endpoint del portale per storici e servizi attivi, rete, hardware e temperature, statistiche, eventi, assistenza tracciata (vedi analisi, requisiti R1-R68).
+Da fare: temperatura vera della CPU (driver) e della GPU, risparmio in euro e confronto con gli altri PC (servono dati da GestioPro), spegnimento programmato di notte; sezione *Sicurezza* e allarmi nell'interfaccia di GestioPro, installer MSI con firma, integrazione con Backup Manager, rete, hardware e temperature, statistiche, eventi, assistenza tracciata (vedi analisi, requisiti R1-R68).

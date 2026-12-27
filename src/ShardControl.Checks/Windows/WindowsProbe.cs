@@ -59,7 +59,7 @@ public sealed class WindowsProbe(ILogger<WindowsProbe> logger)
         }
     }
 
-    private static string OsDescription()
+    internal static string OsDescription()
     {
         using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
         var build = Environment.OSVersion.Version.Build;

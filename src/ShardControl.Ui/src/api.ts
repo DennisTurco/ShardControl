@@ -17,11 +17,34 @@ export interface FixAllResult { scoreBefore: number; scoreAfter: number; fixes: 
 export interface ScanState { running: boolean; type: ScanType | null; startedAt: string | null; finishedAt: string | null; threatsFound: number | null; message: string | null }
 export interface AppStatus {
   tier: Tier; planSource: PlanSource; customerName: string | null; planUntil: string | null
-  lastCheckup: CheckupReport | null; scan: ScanState; cloudConfigured: boolean; lastSync: string | null; appVersion: string
+  lastCheckup: CheckupReport | null; scan: ScanState; cloudConfigured: boolean; lastSync: string | null; appVersion: string; isolated: boolean
 }
 
+// ── hardware, salute, statistiche, eventi, emergenza ──
+export interface DiskInfo { name: string; mediaType: string | null; sizeBytes: number; health: string | null; wearPercent: number | null; temperatureC: number | null; powerOnHours: number | null }
+export interface NetworkAdapterInfo { name: string; kind: 'ethernet' | 'wifi' | 'other'; speedBitsPerSecond: number | null; connected: boolean }
+export interface HardwareInventory {
+  manufacturer: string | null; model: string | null; serialNumber: string | null; osDescription: string; windowsActivated: boolean | null
+  biosVersion: string | null; biosDate: string | null; cpu: string | null; cpuCores: number | null; ramBytes: number | null; ramDescription: string | null
+  ramSlotsUsed: number | null; ramSlotsTotal: number | null; gpus: string[]; disks: DiskInfo[]; systemDriveTotalBytes: number | null; systemDriveFreeBytes: number | null
+  network: NetworkAdapterInfo[]; installedPrograms: number | null; tpm2: boolean | null; secureBoot: boolean | null; isSampleData: boolean
+}
+export interface LiveHealth { at: string; cpuLoadPercent: number | null; ramUsedPercent: number | null; ramTotalBytes: number | null; cpuTemperatureC: number | null; gpuTemperatureC: number | null; diskTemperatureC: number | null }
+export interface StabilityReport { days: number; blueScreens: number; unexpectedShutdowns: string[]; appCrashes: { app: string; count: number }[]; averageBootSeconds: number | null }
+export interface CpuPoint { at: string; average: number; max: number }
+export interface MonthValue { month: string; value: number | null }
+export interface StatsReport {
+  threatsBlocked: number; scoreChange: number; checkups: number; fixesApplied: number; scans: number; currentScore: number | null
+  scoreByMonth: MonthValue[]; threatsByMonth: MonthValue[]; diskUsedGbByMonth: MonthValue[]; diskTotalGb: number | null; diskFullEstimate: string | null
+  bootSecondsByMonth: MonthValue[]; energyKwhByMonth: MonthValue[]; onHoursPerDay: number | null; isSampleData: boolean
+}
+export type Severity = 'crit' | 'warn' | 'ok' | 'info'
+export interface EventStep { at: string; severity: Severity; title: string; detail: string; byShard: boolean }
+export interface SecurityEvent { id: number; at: string; kind: string; severity: Severity; title: string; detail: string; steps: EventStep[] }
+export interface EmergencyState { isolated: boolean; since: string | null; shardNotified: boolean; message: string | null }
+
 // ── area cliente (stessi dati del portale di GestioPro: enum numerici come nel suo frontend) ──
-export interface PortalUser { id: string; userRole: number; username: string; email: string; name: string; surname: string; isDisabled: boolean; emailNotificationsEnabled: boolean }
+export interface PortalUser { id: string; userRole: number; username: string; email: string; name: string; surname: string; isDisabled: boolean; emailNotificationsEnabled: boolean; createdDate?: string | null }
 export interface AreaStatus { configured: boolean; user: PortalUser | null }
 export interface PortalContract { title: string; number: string; endDate: string; status: 'Attivo' | 'In scadenza' | 'Scaduto' }
 export interface PortalProduct { id: number; name: string; description: string | null; itemType: 1 | 2 }
@@ -64,6 +87,15 @@ export const api = {
   startScan: (type: ScanType) => call<ScanState>('/scan', { method: 'POST', body: JSON.stringify({ type }) }),
   activate: (code: string) => call<AppStatus>('/activation', { method: 'POST', body: JSON.stringify({ code }) }),
   deactivate: () => call<AppStatus>('/activation', { method: 'DELETE' }),
+  hardware: () => call<HardwareInventory>('/hardware'),
+  live: () => call<LiveHealth>('/health/live'),
+  stability: () => call<StabilityReport>('/health/stability'),
+  cpuWeek: () => call<CpuPoint[]>('/health/cpu'),
+  stats: () => call<StatsReport>('/stats'),
+  events: () => call<SecurityEvent[]>('/events'),
+  emergency: () => call<EmergencyState>('/emergency'),
+  isolate: () => call<EmergencyState>('/emergency', { method: 'POST' }),
+  restoreNetwork: () => call<EmergencyState>('/emergency', { method: 'DELETE' }),
 }
 
 const json = (method: string, body?: unknown): RequestInit => ({ method, body: body === undefined ? undefined : JSON.stringify(body) })
