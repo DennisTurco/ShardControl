@@ -7,18 +7,22 @@ namespace ShardControl.Service.Security;
 /// Token che l'interfaccia deve mandare (intestazione X-ShardControl-Token) per usare le API locali.
 /// Si rigenera a ogni avvio del servizio e si legge dal file ui-token nella cartella dei dati.
 /// L'app nella barra lo aggiunge da sola alle richieste di WebView2; in sviluppo lo aggiunge il proxy di Vite.
+/// Il file si scrive solo quando il server ascolta davvero (<see cref="Publish"/>): un secondo avvio che trova
+/// la porta occupata non deve sostituire il token del servizio già in esecuzione.
 /// </summary>
-public sealed class LocalApiToken
+public sealed class LocalApiToken(DataPaths paths)
 {
     public const string HeaderName = "X-ShardControl-Token";
 
-    public LocalApiToken(DataPaths paths)
-    {
-        Value = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
-        File.WriteAllText(paths.UiToken, Value);
-    }
+    public string Value { get; } = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
 
-    public string Value { get; }
+    /// <summary>Scrive il token nel file ui-token (da chiamare a server avviato).</summary>
+    public void Publish()
+    {
+        var tmp = paths.UiToken + ".tmp";
+        File.WriteAllText(tmp, Value);
+        File.Move(tmp, paths.UiToken, overwrite: true);
+    }
 
     public bool IsValid(string? candidate) =>
         candidate is not null &&

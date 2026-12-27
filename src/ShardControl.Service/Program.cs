@@ -97,11 +97,17 @@ if (builder.Environment.IsDevelopment())
 
 var app = builder.Build();
 
-// crea il token locale all'avvio, così il file ui-token esiste prima che l'interfaccia lo cerchi
+// il token locale si scrive nel file ui-token solo quando il server ascolta: se la porta è occupata
+// (un altro Shard Control acceso) il file resta quello del servizio già in esecuzione
 var token = app.Services.GetRequiredService<LocalApiToken>();
-app.Logger.LogInformation("Shard Control {Version} su http://127.0.0.1:{Port} · dati in {Data} · {Mode}",
-    DeviceService.AppVersion, options.Port, app.Services.GetRequiredService<DataPaths>().Root,
-    useSample ? "dati di prova" : "controlli reali di Windows");
+var dataRoot = app.Services.GetRequiredService<DataPaths>().Root;
+app.Lifetime.ApplicationStarted.Register(() =>
+{
+    token.Publish();
+    // solo a server avviato: se la porta è occupata questa riga non compare
+    app.Logger.LogInformation("Shard Control {Version} su http://127.0.0.1:{Port} · dati in {Data} · {Mode}",
+        DeviceService.AppVersion, options.Port, dataRoot, useSample ? "dati di prova" : "controlli reali di Windows");
+});
 
 if (useFakeGestioPro)
     app.Logger.LogWarning("GestioPro FINTO attivo (solo sviluppo) · codici: {Codes} · area cliente: {Users} con password \"{Password}\"",
@@ -120,7 +126,15 @@ app.MapCustomerAreaApi();
 app.MapInsightsApi();
 app.MapFallbackToFile("index.html");
 
-app.Run();
+try
+{
+    app.Run();
+}
+catch (IOException ex) when (ex.InnerException is Microsoft.AspNetCore.Connections.AddressInUseException)
+{
+    app.Logger.LogError("Shard Control è già in esecuzione: la porta {Port} è occupata. Il token locale non è stato toccato.", options.Port);
+    Environment.ExitCode = 1;
+}
 
 /// <summary>Esposto per i test di integrazione.</summary>
 public partial class Program;

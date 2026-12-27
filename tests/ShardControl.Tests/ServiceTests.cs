@@ -140,3 +140,23 @@ public class GestioProClientTests
         Assert.Null(device.Current);
     }
 }
+
+public class LocalApiTokenTests
+{
+    [Fact]
+    public void Token_file_is_written_only_when_published()
+    {
+        using var dir = new TempDir();
+        var paths = new DataPaths(Options.Create(new ShardControlOptions { DataDirectory = dir.Path }));
+        File.WriteAllText(paths.UiToken, "token-del-servizio-gia-acceso");
+
+        var token = new ShardControl.Service.Security.LocalApiToken(paths);
+        // creato ma non pubblicato (es. porta occupata): il file resta quello del servizio acceso
+        Assert.Equal("token-del-servizio-gia-acceso", File.ReadAllText(paths.UiToken));
+
+        token.Publish();
+        Assert.Equal(token.Value, File.ReadAllText(paths.UiToken));
+        Assert.True(token.IsValid(token.Value));
+        Assert.False(token.IsValid("token-del-servizio-gia-acceso"));
+    }
+}
