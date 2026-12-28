@@ -39,7 +39,9 @@ function Add-Item2([string]$kind, [string]$name, [string]$source, [string]$comma
     if ($signature -eq 'Valid') { return }
     $twin = Join-Path "$env:SystemRoot\System32" ([IO.Path]::GetFileName($path))
     $fake = (-not $path.StartsWith("$env:SystemRoot\", 'OrdinalIgnoreCase')) -and [IO.File]::Exists($twin)
-    [void]$items.Add(@{ kind = $kind; name = $name; source = $source; path = $path; command = $command; signature = $signature; systemName = $fake })
+    # l'impronta serve a riconoscere i programmi di Shard, che non sono firmati
+    $hash = if ($signature -eq 'NotSigned') { (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash } else { $null }
+    [void]$items.Add(@{ kind = $kind; name = $name; source = $source; path = $path; command = $command; signature = $signature; systemName = $fake; sha256 = $hash })
 }
 
 # voci spente dall'utente in Gestione attivita': il primo byte e' dispari

@@ -68,10 +68,10 @@ export default function Area({ status, areaState: state, onAreaState, goPlans, g
 
   return state.user
     ? <Dashboard status={status} onState={onAreaState} goProfile={goProfile} />
-    : <Login isShard={status.tier !== 'base'} goPlans={goPlans} onState={onAreaState} />
+    : <Login customer={status.tier !== 'base' ? status.customerName : null} goPlans={goPlans} onState={onAreaState} />
 }
 
-function Login({ isShard, goPlans, onState }: { isShard: boolean; goPlans: () => void; onState: (s: AreaStatus) => void }) {
+function Login({ customer, goPlans, onState }: { customer: string | null; goPlans: () => void; onState: (s: AreaStatus) => void }) {
   const toast = useToast()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -97,12 +97,13 @@ function Login({ isShard, goPlans, onState }: { isShard: boolean; goPlans: () =>
           <ShardSymbol size={22} /><b style={{ fontFamily: 'var(--font-display)', letterSpacing: '.2em' }}>SHARD</b><span className="muted" style={{ fontSize: 12 }}>· area cliente</span>
         </div>
         <p className="muted" style={{ fontSize: 13, margin: '0 0 14px' }}>Contratto, assistenze, ticket, servizi e profilo. Accedi con le credenziali che ti ha dato Shard: l'accesso resta memorizzato su questo PC.</p>
+        {customer && <p className="linked">Questo PC è già collegato a <b>{customer}</b>. Per vedere contratto e ticket accedi con le tue credenziali.</p>}
         <label>Email o username<input value={username} onChange={e => setUsername(e.target.value)} autoComplete="username" autoFocus /></label>
         <label>Password<input type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password" /></label>
         {error && <div className="error" style={{ margin: '0 0 12px' }}>{error}</div>}
         <button className="btn" disabled={busy || !username.trim() || !password}>{busy ? 'Accesso…' : 'Accedi'}</button>
         <p className="muted" style={{ fontSize: 12, margin: '14px 0 0' }}>
-          {isShard
+          {customer
             ? 'Lo stato di sicurezza del PC lo vedono tutti; contratto, ticket e profilo solo chi accede.'
             : <>Non sei ancora cliente Shard? <a href="#" onClick={e => { e.preventDefault(); goPlans() }}>Scopri i servizi</a></>}
         </p>

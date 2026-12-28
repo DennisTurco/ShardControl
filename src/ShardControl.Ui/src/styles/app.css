@@ -28,6 +28,7 @@ a { color: var(--accent-text); }
 .tierbox { margin: 10px 4px 0; padding: 14px; border: 1px solid var(--border); font-size: 12px; background: var(--bg-alt); }
 .tierbox.pro { border-color: rgba(69,170,242,.45); background: linear-gradient(135deg, rgba(9,132,226,.25), rgba(0,0,0,.2)); }
 .tierbox.vip { border-color: rgba(255,255,0,.35); background: linear-gradient(135deg, rgba(255,255,0,.10), rgba(9,132,226,.18)); }
+.linked { margin: 0 0 14px; padding: 10px 12px; font-size: 13px; border-left: 3px solid var(--primary); background: var(--bg-alt); }
 .content { padding: 28px 32px; overflow: auto; }
 .ph { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
 .ph h2 { font-size: 22px; margin-top: 4px; }

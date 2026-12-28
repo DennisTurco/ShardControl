@@ -167,15 +167,74 @@ public static class CheckEvaluator
             "Attivo: è un vecchio protocollo di condivisione usato dai ransomware", Penalty.Smb1On),
     };
 
+    /// <summary>
+    /// Backup Manager registra i backup falliti ma non quelli che non riescono nemmeno a partire (es. disco
+    /// scollegato): per questo si guarda il ritardo sull'ultimo riuscito, non l'esito dell'ultimo tentativo.
+    /// </summary>
     internal static CheckResult BackupCheck(BackupStatus? b)
     {
         const string title = "Backup";
         if (b is null)
             return new(Backup, title, CheckStatus.Unavailable, "Backup Manager non rilevato su questo PC");
-        if (b.LastRunFailed && b.FailedDays >= 2)
-            return new(Backup, title, CheckStatus.Critical, $"Backup non riuscito da {b.FailedDays} giorni", Penalty.BackupFailed);
-        return b.LastSuccess is { } last
-            ? new(Backup, title, CheckStatus.Ok, $"Backup Manager · ultimo backup riuscito il {last.LocalDateTime:dd/MM 'alle' HH:mm}")
-            : new(Backup, title, CheckStatus.Warning, "Nessun backup riuscito finora", Penalty.BackupFailed);
+        if (b.Jobs is null)
+            return new(Backup, title, CheckStatus.Unavailable, "Dati di Backup Manager non leggibili");
+        if (b.Jobs.Count == 0)
+            return new(Backup, title, CheckStatus.Info, "Backup Manager installato, ma nessun backup impostato");
+
+        var lastSuccess = b.Jobs.Max(j => j.LastSuccess);
+        var automatic = b.Jobs.Where(j => j.Automatic).ToList();
+        if (automatic.Count == 0)
+            return new(Backup, title, CheckStatus.Info, lastSuccess is { } manual
+                ? $"Solo backup manuali · ultimo riuscito il {When(manual)}"
+                : "Solo backup manuali, nessuno riuscito finora");
+
+        var failing = automatic.Where(j => FailingDays(j, b.ReadAt) >= Threshold.BackupMaxLateDays).ToList();
+        if (failing.Count > 0)
+        {
+            var names = string.Join(", ", failing.OrderBy(j => j.LastSuccess).Take(MaxBackupNames)
+                .Select(j => $"{j.Name} ({(j.LastSuccess is { } copy ? $"ultima copia {copy.LocalDateTime:dd/MM/yyyy}" : "mai eseguito")})"));
+            var others = failing.Count > MaxBackupNames ? $" e altri {failing.Count - MaxBackupNames}" : "";
+            return new(Backup, title, CheckStatus.Critical,
+                $"{(failing.Count == 1 ? "Backup non riuscito" : "Backup non riusciti")}: {names}{others}. Controlla in Backup Manager che origine e destinazione esistano",
+                Penalty.BackupFailed);
+        }
+
+        if (b.Paused)
+            return new(Backup, title, CheckStatus.Warning, "Backup automatici in pausa: abbonamento di Backup Manager scaduto", Penalty.BackupFailed);
+
+        var stoppedDays = automatic.Max(j => StoppedDays(j, b.ReadAt));
+        if (stoppedDays >= Threshold.BackupMaxLateDays)
+            return b.JustStarted
+                ? new(Backup, title, CheckStatus.Info, "Backup in ritardo: il PC è acceso da poco, Backup Manager deve ancora recuperarli")
+                : new(Backup, title, CheckStatus.Warning, $"Backup automatici fermi da {stoppedDays} giorni: controlla che Backup Manager sia aperto", Penalty.BackupFailed);
+
+        return automatic.Max(j => j.LastSuccess) is { } last
+            ? new(Backup, title, CheckStatus.Ok, $"Backup Manager · ultimo backup riuscito il {When(last)}")
+            : new(Backup, title, CheckStatus.Info, "Backup automatico impostato, il primo non è ancora stato fatto");
     }
+
+    /// <summary>Oltre questo numero i backup non riusciti si contano soltanto.</summary>
+    private const int MaxBackupNames = 3;
+
+    private static string When(DateTimeOffset date) => $"{date.LocalDateTime:dd/MM/yyyy 'alle' HH:mm}";
+
+    /// <summary>Dopo un tentativo non riuscito Backup Manager riprova entro un'ora (o prima, se l'intervallo è più breve).</summary>
+    private static readonly TimeSpan BackupRetryDelay = TimeSpan.FromHours(1);
+
+    /// <summary>
+    /// Giorni da cui un backup viene tentato senza riuscire. Conta solo se il tentativo è previsto entro un'ora
+    /// o è appena scaduto: più avanti è una pianificazione normale (es. backup appena reso automatico), più indietro
+    /// vuol dire che nessuno lo sta tentando.
+    /// </summary>
+    private static int FailingDays(BackupJob job, DateTimeOffset now)
+    {
+        if (job.Running || job.Interval is not { } interval || job.Next is not { } next) return 0;
+        if ((next - now).Duration() > BackupRetryDelay) return 0;
+        var due = job.LastSuccess is { } last ? last + interval : job.Created;
+        return Math.Max(0, (int)(now - due).TotalDays);
+    }
+
+    /// <summary>Giorni da cui un backup doveva partire e nessuno lo ha avviato: Backup Manager è chiuso.</summary>
+    private static int StoppedDays(BackupJob job, DateTimeOffset now) =>
+        job.Running || job.Next is not { } next ? 0 : Math.Max(0, (int)(now - next).TotalDays);
 }

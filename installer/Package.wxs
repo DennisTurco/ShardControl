@@ -84,6 +84,10 @@
       <RegistryValue Root="HKLM" Key="Software\Shard\ShardControl" Name="Version" Type="string" Value="$(var.ProductVersion)" KeyPath="yes" />
     </Component>
 
+    <!-- i file già presenti (Shard Control avviato a mano prima dell'installer) terrebbero i permessi vecchi: riprendono quelli della cartella -->
+    <CustomAction Id="PermessiDati" DllEntry="WixSilentExec64" BinaryRef="Wix4UtilCA_X64" Execute="deferred" Impersonate="no" Return="ignore" />
+    <SetProperty Id="PermessiDati" Value="&quot;[System64Folder]icacls.exe&quot; &quot;[CommonAppDataFolder]Shard\ShardControl\*&quot; /reset /T /C /L /Q" Before="PermessiDati" Sequence="execute" />
+
     <!-- l'app aperta terrebbe occupati i suoi file e chiederebbe un riavvio -->
     <CustomAction Id="ChiudiApp" DllEntry="WixSilentExec64" BinaryRef="Wix4UtilCA_X64" Execute="immediate" Return="ignore" />
     <SetProperty Id="WixSilentExec64CmdLine" Value="&quot;[System64Folder]taskkill.exe&quot; /F /IM ShardControl.exe" Before="ChiudiApp" Sequence="execute" />
@@ -96,6 +100,7 @@
 
     <InstallExecuteSequence>
       <Custom Action="ChiudiApp" Before="InstallValidate" />
+      <Custom Action="PermessiDati" Before="StartServices" Condition="NOT REMOVE~=&quot;ALL&quot;" />
       <Custom Action="EliminaDati" Before="InstallFinalize" Condition="REMOVE~=&quot;ALL&quot; AND RIMUOVIDATI=&quot;1&quot; AND NOT UPGRADINGPRODUCTCODE" />
       <Custom Action="ApriApp" After="InstallFinalize" Condition="UILevel &gt; 2 AND NOT REMOVE~=&quot;ALL&quot;" />
     </InstallExecuteSequence>

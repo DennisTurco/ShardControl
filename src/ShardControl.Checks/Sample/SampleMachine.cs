@@ -21,7 +21,10 @@ public sealed class SampleMachine
         Disk: new DiskStatus("Healthy", FreeBytes: 158L << 30, TotalBytes: 476L << 30),
         UacEnabled: true,
         Smb1Enabled: false,
-        Backup: new BackupStatus(DateTimeOffset.Now.AddHours(-5), LastRunFailed: false, FailedDays: 0));
+        Backup: new BackupStatus(
+            [new("Documenti", Automatic: true, DateTimeOffset.Now.AddMonths(-6), LastSuccess: DateTimeOffset.Now.AddHours(-5),
+                Next: DateTimeOffset.Now.AddHours(19), Interval: TimeSpan.FromDays(1))],
+            ReadAt: DateTimeOffset.Now));
 
     public MachineSnapshot Snapshot { get { lock (gate) return snapshot; } }
 

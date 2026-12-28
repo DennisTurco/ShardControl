@@ -48,6 +48,8 @@ public static class CheckCatalog
         public const int FullScanMaxAgeDays = 30;
         /// <summary>Spazio libero minimo sul disco di sistema, in percentuale.</summary>
         public const double MinFreeSpacePercent = 10;
+        /// <summary>Giorni di ritardo dopo cui un backup automatico è un problema.</summary>
+        public const int BackupMaxLateDays = 2;
     }
 
     /// <summary>Correzioni conosciute. Gli id sono stabili: l'interfaccia li rimanda al servizio.</summary>

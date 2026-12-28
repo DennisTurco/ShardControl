@@ -71,7 +71,7 @@ export default function App() {
           <div className={`tierbox ${tierClass}`}>
             {status.tier === 'base'
               ? <><b style={{ fontFamily: 'var(--font-display)' }}>Versione Base</b><br /><span className="muted">Hai un codice Shard? </span><a href="#" onClick={e => { e.preventDefault(); setPage('plans') }}>Attiva</a></>
-              : <><span className="tag">{status.tier === 'vip' ? 'VIP' : 'Pro'}</span><div style={{ marginTop: 8 }}>{status.customerName}</div></>}
+              : <><span className="tag">{status.tier === 'vip' ? 'VIP' : 'Pro'}</span><div className="muted" style={{ marginTop: 8 }}>PC collegato a</div><b>{status.customerName}</b></>}
           </div>
         )}
         {areaState?.user && (

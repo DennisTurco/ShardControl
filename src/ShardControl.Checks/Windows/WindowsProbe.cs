@@ -1,3 +1,4 @@
+using System.Management;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Microsoft.Extensions.Logging;
@@ -36,8 +37,7 @@ public sealed class WindowsProbe(ILogger<WindowsProbe> logger)
             Disk: Try("disco", ReadDisk),
             UacEnabled: Try<bool?>("UAC", ReadUac),
             Smb1Enabled: Try<bool?>("SMBv1", ReadSmb1),
-            // l'integrazione con Backup Manager arriva in un passo successivo
-            Backup: null);
+            Backup: Try("Backup Manager", ReadBackup));
     }
 
     private T? Try<T>(string what, Func<T> read)
@@ -196,6 +196,23 @@ public sealed class WindowsProbe(ILogger<WindowsProbe> logger)
         return new DiskStatus(health, drive.AvailableFreeSpace, drive.TotalSize);
     }
 
+    private BackupStatus? ReadBackup()
+    {
+        var databases = BackupManagerLocator.FindDatabases();
+        if (databases.Count == 0) return null;
+
+        var now = DateTimeOffset.Now;
+        var read = databases
+            .Select(path => Try<(IReadOnlyList<BackupJob> Jobs, bool Paused)?>("database di Backup Manager", () => BackupManagerReader.Read(path, now)))
+            .OfType<(IReadOnlyList<BackupJob> Jobs, bool Paused)>()
+            .ToList();
+        return new BackupStatus(
+            Jobs: read.Count == 0 ? null : read.SelectMany(r => r.Jobs).ToList(),
+            ReadAt: now,
+            Paused: read.Any(r => r.Paused && r.Jobs.Any(j => j.Automatic)),
+            JustStarted: Environment.TickCount64 < TimeSpan.FromHours(1).TotalMilliseconds);
+    }
+
     private static bool? ReadUac()
     {
         using var key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System");
@@ -204,7 +221,9 @@ public sealed class WindowsProbe(ILogger<WindowsProbe> logger)
 
     private static bool? ReadSmb1()
     {
-        var cfg = Wmi.First(SmbScope, "SELECT EnableSMB1Protocol FROM MSFT_SmbServerConfiguration");
-        return cfg is null ? null : Wmi.Bool(cfg, "EnableSMB1Protocol");
+        // questa classe non ha istanze: una query torna sempre vuota, la configurazione la dà solo il metodo
+        using var type = new ManagementClass(SmbScope, "MSFT_SmbServerConfiguration", null);
+        using var result = type.InvokeMethod("GetConfiguration", null, null);
+        return result?["Output"] is ManagementBaseObject cfg ? Wmi.Bool(cfg, "EnableSMB1Protocol") : null;
     }
 }

@@ -31,6 +31,15 @@ public class DeepScanTests
     }
 
     [Fact]
+    public void Shard_programs_are_recognized_by_hash_and_never_by_name()
+    {
+        var known = Item("NotSigned", @"C:\App\BackupManager.exe") with { Sha256 = "9edea2b30b9d8977077a9c799ea8d51f707b680f4fa1dd099806dbb490f0a328" };
+        Assert.Equal(CheckStatus.Ok, DeepScanEvaluator.Evaluate(Snapshot([known]))[0].Status);
+        Assert.Equal(CheckStatus.Warning, DeepScanEvaluator.Evaluate(Snapshot([known with { Sha256 = new string('0', 64) }]))[0].Status);
+        Assert.Equal(CheckStatus.Warning, DeepScanEvaluator.Evaluate(Snapshot([known with { Sha256 = null }]))[0].Status);
+    }
+
+    [Fact]
     public void Unverifiable_signature_is_not_an_alarm() =>
         Assert.Equal(CheckStatus.Ok, DeepScanEvaluator.Evaluate(Snapshot([Item("UnknownError")]))[0].Status);
 

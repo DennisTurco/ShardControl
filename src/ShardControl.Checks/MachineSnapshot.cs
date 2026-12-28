@@ -36,8 +36,29 @@ public sealed record DiskStatus(string? Health, long FreeBytes, long TotalBytes)
 /// <param name="Optional">Facoltativi: Windows li propone ma non li installa da solo.</param>
 public sealed record UpdateStatus(int Pending, int AwaitingRestart = 0, int Optional = 0);
 
-/// <summary>Esito dell'ultimo backup di Backup Manager.</summary>
-public sealed record BackupStatus(DateTimeOffset? LastSuccess, bool LastRunFailed, int FailedDays);
+/// <summary>Un backup configurato in Backup Manager.</summary>
+/// <param name="Name">Nome dato dall'utente. Compare nel check-up, quindi sui PC collegati arriva anche a Shard.</param>
+/// <param name="Automatic">Eseguito da solo a intervalli; gli altri partono solo a mano.</param>
+/// <param name="Created">Quando è stato configurato.</param>
+/// <param name="LastSuccess">Ultimo backup riuscito (null se mai).</param>
+/// <param name="Next">Prossima esecuzione prevista. Dopo un tentativo non riuscito è al massimo un'ora più avanti.</param>
+/// <param name="Interval">Ogni quanto va eseguito.</param>
+/// <param name="Running">In corso adesso.</param>
+public sealed record BackupJob(
+    string Name,
+    bool Automatic,
+    DateTimeOffset Created,
+    DateTimeOffset? LastSuccess,
+    DateTimeOffset? Next,
+    TimeSpan? Interval,
+    bool Running = false);
+
+/// <summary>Backup di Backup Manager su questo PC.</summary>
+/// <param name="Jobs">Backup configurati (null se il database c'è ma non è leggibile).</param>
+/// <param name="ReadAt">Momento della lettura.</param>
+/// <param name="Paused">Backup automatici in pausa: abbonamento di Backup Manager scaduto.</param>
+/// <param name="JustStarted">PC acceso da poco: Backup Manager può non aver ancora recuperato i backup arretrati.</param>
+public sealed record BackupStatus(IReadOnlyList<BackupJob>? Jobs, DateTimeOffset ReadAt, bool Paused = false, bool JustStarted = false);
 
 /// <summary>Tutto quello che serve al check-up, letto in una volta sola.</summary>
 public sealed record MachineSnapshot(

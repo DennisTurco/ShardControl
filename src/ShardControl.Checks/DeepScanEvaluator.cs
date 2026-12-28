@@ -6,7 +6,8 @@ namespace ShardControl.Checks;
 /// <param name="Kind">"autostart", "service", "driver" o "task".</param>
 /// <param name="Signature">Stato della firma di Windows (es. "NotSigned", "HashMismatch") oppure "Script".</param>
 /// <param name="SystemName">Ha lo stesso nome di un file di Windows ma sta in un'altra cartella.</param>
-public sealed record StartupItem(string Kind, string Name, string Source, string Path, string Signature, bool SystemName = false, string? Command = null);
+/// <param name="Sha256">Impronta del file, solo se non è firmato.</param>
+public sealed record StartupItem(string Kind, string Name, string Source, string Path, string Signature, bool SystemName = false, string? Command = null, string? Sha256 = null);
 
 public sealed record StartupCounts(int Autostart, int Service, int Driver, int Task);
 
@@ -39,14 +40,18 @@ public static class DeepScanEvaluator
     public static CheckResult Unavailable { get; } =
         new("deep", "Controlli approfonditi", CheckStatus.Unavailable, "Non è stato possibile completarli su questo PC");
 
-    public static IReadOnlyList<CheckResult> Evaluate(DeepSnapshot s) =>
-    [
-        .. Autostart(s),
-        Group(s, "deep-services", "Servizi e driver", ["service", "driver"], $"{s.Counts.Service} servizi e {s.Counts.Driver} driver"),
-        Group(s, "deep-tasks", "Attività pianificate", ["task"], $"{s.Counts.Task} attività"),
-        RemoteAccess(s),
-        Ports(s.Ports),
-    ];
+    public static IReadOnlyList<CheckResult> Evaluate(DeepSnapshot snapshot)
+    {
+        var s = snapshot with { Items = snapshot.Items.Where(i => !ShardPrograms.IsKnown(i.Sha256)).ToList() };
+        return
+        [
+            .. Autostart(s),
+            Group(s, "deep-services", "Servizi e driver", ["service", "driver"], $"{s.Counts.Service} servizi e {s.Counts.Driver} driver"),
+            Group(s, "deep-tasks", "Attività pianificate", ["task"], $"{s.Counts.Task} attività"),
+            RemoteAccess(s),
+            Ports(s.Ports),
+        ];
+    }
 
     private static bool IsUnsigned(StartupItem i) => i.Signature is "NotSigned" or "HashMismatch" or "NotTrusted";
     private static bool IsTampered(StartupItem i) => i.Signature == "HashMismatch";
