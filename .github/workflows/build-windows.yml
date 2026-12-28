@@ -1,0 +1,43 @@
+# Crea l'installer di Windows. Solo a mano: Actions > "Build Windows installer" > Run workflow.
+name: Build Windows installer
+
+on:
+  workflow_dispatch:
+    inputs:
+      gestiopro_url:
+        description: "Indirizzo di GestioPro (vuoto = solo versione Base)"
+        default: ""
+        required: false
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: src/ShardControl.Ui/package-lock.json
+
+      # Lo stesso script usato sul PC
+      - name: Build installer
+        shell: pwsh
+        env:
+          GESTIOPRO_URL: ${{ inputs.gestiopro_url }}
+        run: ./installer/build.ps1 -GestioProUrl $env:GESTIOPRO_URL
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ShardControl-windows
+          path: installer/dist/*.msi
+          if-no-files-found: error

@@ -105,14 +105,14 @@ In Production i dati vanno in `%ProgramData%\Shard\ShardControl` e i controlli s
 Un MSI per tutti gli utenti del PC, con .NET incluso: servizio Windows `ShardControl` (LocalSystem, parte con il PC) e app nella barra all'accesso. Solo su Windows a 64 bit; WiX si scarica da solo da NuGet.
 
 ```powershell
-.\installer\build.ps1 -GestioProUrl https://api.shardpc.it   # crea installer\dist\ShardControl-<versione>.msi
+.\installer\build.ps1 -GestioProUrl https://api.shardpc.it   # crea installer\dist\ShardControl-<versione>-Setup.msi
 ```
 
 | Operazione | Comando (da amministratore) |
 | --- | --- |
-| Installare o aggiornare senza finestre | `msiexec /i ShardControl-0.1.0.msi /qn /norestart` |
-| Disinstallare, tenendo storico e collegamento | `msiexec /x ShardControl-0.1.0.msi /qn` |
-| Disinstallare togliendo anche i dati | `msiexec /x ShardControl-0.1.0.msi /qn RIMUOVIDATI=1` |
+| Installare o aggiornare senza finestre | `msiexec /i ShardControl-0.1.0-Setup.msi /qn /norestart` |
+| Disinstallare, tenendo storico e collegamento | `msiexec /x ShardControl-0.1.0-Setup.msi /qn` |
+| Disinstallare togliendo anche i dati | `msiexec /x ShardControl-0.1.0-Setup.msi /qn RIMUOVIDATI=1` |
 
 - La versione è in `Directory.Build.props`: va alzata a ogni rilascio.
 - Con doppio clic l'app si apre a fine installazione; in quella silenziosa parte al prossimo accesso.

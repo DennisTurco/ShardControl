@@ -1,4 +1,4 @@
-# Crea l'installer MSI di Shard Control in installer\dist.
+# Crea l'installer di Shard Control: installer\dist\ShardControl-<versione>-Setup.msi
 #   .\installer\build.ps1 -GestioProUrl https://api.shardpc.it
 # Senza -GestioProUrl l'app resta nella versione Base: il PC non si puo' attivare.
 param([string]$GestioProUrl = '', [string]$Version = '')
@@ -38,6 +38,6 @@ Invoke-Step 'MSI' {
     dotnet build "$PSScriptRoot\ShardControl.Installer.wixproj" -c Release -v m --nologo "-p:ProductVersion=$version" "-p:ServiceDir=$stage\service" "-p:AppDir=$stage\app"
 }
 $dist = New-Item -ItemType Directory -Force "$PSScriptRoot\dist"
-$msi = Copy-Item "$PSScriptRoot\bin\Release\ShardControl-$version.msi" $dist -Force -PassThru
+$msi = Copy-Item "$PSScriptRoot\bin\Release\ShardControl-$version.msi" "$dist\ShardControl-$version-Setup.msi" -Force -PassThru
 if (-not $GestioProUrl) { Write-Warning 'Nessun indirizzo di GestioPro: questo installer funziona solo come versione Base.' }
 Write-Host ("{0} ({1:N0} MB)" -f $msi.FullName, ($msi.Length / 1MB))

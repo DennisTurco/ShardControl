@@ -1,5 +1,5 @@
 # Prova l'installer su questo PC, da amministratore: installa, controlla, aggiorna (se c'e' -Nuovo) e disinstalla.
-#   .\installer\prova.ps1 -Msi ShardControl-0.1.0.msi [-Nuovo ShardControl-0.1.1.msi] [-Tieni]
+#   .\installer\prova.ps1 -Msi ShardControl-0.1.0-Setup.msi [-Nuovo ShardControl-0.1.1-Setup.msi] [-Tieni]
 # Storico e collegamento a Shard restano. Con -Tieni l'app resta installata.
 param([Parameter(Mandatory)][string]$Msi, [string]$Nuovo = '', [switch]$Tieni)
 $ErrorActionPreference = 'Stop'

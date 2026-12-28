@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
   Installer di Shard Control: servizio Windows (LocalSystem) e app nella barra per tutti gli utenti.
-  Silenzioso (MeshCentral):  msiexec /i ShardControl-x.y.z.msi /qn /norestart
-  Disinstallazione:          msiexec /x ShardControl-x.y.z.msi /qn        (storico e collegamento a Shard restano)
-  ... togliendo anche i dati: msiexec /x ShardControl-x.y.z.msi /qn RIMUOVIDATI=1
+  Silenzioso (MeshCentral):  msiexec /i ShardControl-x.y.z-Setup.msi /qn /norestart
+  Disinstallazione:          msiexec /x ShardControl-x.y.z-Setup.msi /qn        (storico e collegamento a Shard restano)
+  ... togliendo anche i dati: msiexec /x ShardControl-x.y.z-Setup.msi /qn RIMUOVIDATI=1
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
   <!-- UpgradeCode: non cambia mai, è quello che fa riconoscere le versioni precedenti -->
