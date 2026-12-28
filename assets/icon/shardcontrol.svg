@@ -14,10 +14,10 @@
     <path d="M0 0H256V512H0Z" fill="url(#sheen)"/>
   </g>
   <use href="#shield" transform="translate(256 262) scale(.9) translate(-256 -262)" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="2.5"/>
-  <g transform="translate(128 131) scale(.54)" fill="#033764" opacity=".3">
-    <path d="M105 192 388 18 347 156 105 360Z"/><path d="M178 326 382 168 341 302 125 470Z"/>
+  <g transform="translate(164.4 152.5) scale(0.31)" fill="#033764" opacity=".3">
+    <path d="M622 0 498.5 210 270 323.5 500.5 263 548 240.5 460 475.5 0 660 123.5 449.5 368 328.5 137.5 389 73.5 419.5 161.5 184.5Z"/>
   </g>
-  <g transform="translate(123.2 123.2) scale(.54)" fill="url(#shard)">
-    <path d="M105 192 388 18 347 156 105 360Z"/><path d="M178 326 382 168 341 302 125 470Z"/>
+  <g transform="translate(159.6 144.7) scale(0.31)" fill="url(#shard)">
+    <path d="M622 0 498.5 210 270 323.5 500.5 263 548 240.5 460 475.5 0 660 123.5 449.5 368 328.5 137.5 389 73.5 419.5 161.5 184.5Z"/>
   </g>
 </svg>

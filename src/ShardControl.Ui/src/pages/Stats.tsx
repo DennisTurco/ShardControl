@@ -89,7 +89,7 @@ export default function Stats({ status, goPlans }: { status: AppStatus; goPlans:
         {s.isSampleData && <span className="sample-note">Dati di prova</span>}</div>
 
       <div className="year">
-        <svg className="wm" viewBox="100 14 292 460" fill="#45aaf2"><path d="M105 192 388 18 347 156 105 360Z" /><path d="M178 326 382 168 341 302 125 470Z" /></svg>
+        <svg className="wm" viewBox="0 0 622 660" fill="#45aaf2"><path d="M622 0 498.5 210 270 323.5 500.5 263 548 240.5 460 475.5 0 660 123.5 449.5 368 328.5 137.5 389 73.5 419.5 161.5 184.5Z" /></svg>
         <div className="eyebrow">Gli ultimi 12 mesi {isPro ? 'con Shard' : 'con Shard Control'}</div>
         <h3>{headline}</h3>
         <div className="nums">

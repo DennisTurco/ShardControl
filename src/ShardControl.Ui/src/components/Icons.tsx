@@ -2,9 +2,8 @@
 
 export function ShardSymbol({ size = 20, color = 'currentColor' }: { size?: number; color?: string }) {
   return (
-    <svg width={size * 0.635} height={size} viewBox="100 14 292 460" fill={color} aria-hidden="true">
-      <path d="M105 192 388 18 347 156 105 360Z" />
-      <path d="M178 326 382 168 341 302 125 470Z" />
+    <svg width={size * 0.942} height={size} viewBox="0 0 622 660" fill={color} aria-hidden="true">
+      <path d="M622 0 498.5 210 270 323.5 500.5 263 548 240.5 460 475.5 0 660 123.5 449.5 368 328.5 137.5 389 73.5 419.5 161.5 184.5Z" />
     </svg>
   )
 }
@@ -17,8 +16,8 @@ export function AppIcon({ size = 34 }: { size?: number }) {
 export function ShardLoader() {
   return (
     <span className="loader" aria-label="Caricamento">
-      <svg className="a" viewBox="100 14 292 460" fill="#45AAF2"><path d="M105 192 388 18 347 156 105 360Z" /></svg>
-      <svg className="b" viewBox="100 14 292 460" fill="#0984E2"><path d="M178 326 382 168 341 302 125 470Z" /></svg>
+      <svg className="a" viewBox="0 0 622 660" fill="#45AAF2"><path d="M622 0 498.5 210 270 323.5 368 328.5 137.5 389 73.5 419.5 161.5 184.5Z" /></svg>
+      <svg className="b" viewBox="0 0 622 660" fill="#0984E2"><path d="M0 660 123.5 449.5 368 328.5 270 323.5 500.5 263 548 240.5 460 475.5Z" /></svg>
     </span>
   )
 }
