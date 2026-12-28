@@ -70,14 +70,38 @@ cd src/ShardControl.Ui && npm run build  # compila l'interfaccia in src/ShardCon
 
 ## Prova su Windows
 
-1. `cd src/ShardControl.Ui && npm install && npm run build`
-2. Servizio come processo, da un terminale **amministratore** (servono i diritti per WMI di Defender e per le correzioni):
-   `cd src/ShardControl.Service && dotnet run --environment Production`
-   In Production i dati vanno in `%ProgramData%\Shard\ShardControl` e i controlli sono quelli veri.
-3. App nella barra: `cd src/ShardControl.Tray && dotnet run`
+Il servizio va **pubblicato**: avviato con `dotnet run`, la pagina può rispondere 404 perché non trova l'interfaccia.
 
-Per installarlo come servizio vero (passo dell'installer, ancora da fare):
-`sc.exe create ShardControl binPath= "C:\...\ShardControl.Service.exe" start= auto` e poi `sc.exe start ShardControl`.
+Prima di ricompilare, chiudere l'app nella barra e fermare il servizio (`Ctrl+C`).
+
+Da un PowerShell **amministratore** (servono i diritti per WMI di Defender e per le correzioni), partendo dalla radice del repo:
+
+```powershell
+# 1. interfaccia (finisce in src\ShardControl.Service\wwwroot)
+cd src\ShardControl.Ui
+npm install
+npm run build
+
+# 2. pubblicazione e avvio del servizio
+cd ..\ShardControl.Service
+dotnet publish -c Release -o C:\ShardControlTest
+cd C:\ShardControlTest
+$env:DOTNET_ENVIRONMENT="Production"
+$env:ASPNETCORE_ENVIRONMENT="Production"
+.\ShardControl.Service.exe
+```
+
+In un secondo terminale, dalla radice del repo, l'app nella barra:
+
+```powershell
+cd src\ShardControl.Tray
+dotnet run
+```
+
+In Production i dati vanno in `%ProgramData%\Shard\ShardControl` e i controlli sono quelli veri. L'interfaccia va aperta dall'app nella barra: nel browser manca il token locale.
+
+Per installarlo come servizio vero (passo dell'installer, ancora da fare), da amministratore:
+`sc.exe create ShardControl binPath= "C:\ShardControlTest\ShardControl.Service.exe" start= auto` e poi `sc.exe start ShardControl`.
 
 ## Configurazione (`appsettings.json`, sezione `ShardControl`)
 
