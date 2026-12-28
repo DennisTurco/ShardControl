@@ -20,6 +20,9 @@ public sealed partial class DeviceService(
     [GeneratedRegex("^SHRD-[A-Z0-9]{4}-[A-Z0-9]{4}$")]
     private static partial Regex CodeFormat();
 
+    private sealed record CachedStats(string DeviceId, ShardStats? Value, DateTimeOffset ValidUntil);
+    private CachedStats? shardStats;
+
     public bool IsConfigured => client.IsConfigured;
 
     public DeviceState? Current => store.Load();
@@ -63,6 +66,8 @@ public sealed partial class DeviceService(
                 PlanSource = response.PlanSource,
                 PlanUntil = response.PlanUntil,
                 CustomerName = response.CustomerName ?? state.CustomerName,
+                WarrantyUntil = response.WarrantyUntil,
+                WarrantyProvider = response.WarrantyProvider,
                 LastSync = time.GetUtcNow(),
             });
         }
@@ -71,6 +76,33 @@ public sealed partial class DeviceService(
             // contratto scaduto o PC revocato da Shard: si torna Base senza perdere lo storico
             logger.LogWarning("Collegamento revocato da Shard: il PC torna alla versione Base");
             Deactivate();
+        }
+    }
+
+    /// <summary>Statistiche che arrivano da Shard (Pro e VIP), tenute un'ora. Null se non ci sono o se Shard non risponde.</summary>
+    public async Task<ShardStats?> ShardStatsAsync(CancellationToken ct)
+    {
+        if (Current is not { } state || state.Tier == Tier.Base || !IsConfigured) return null;
+        var now = time.GetUtcNow();
+        var cached = shardStats?.DeviceId == state.DeviceId ? shardStats : null;
+        if (cached is not null && now < cached.ValidUntil) return cached.Value;
+        try
+        {
+            var value = await client.StatsAsync(store.Token(state), ct);
+            shardStats = new(state.DeviceId, value, now.AddHours(1));
+            return value;
+        }
+        catch (DeviceRevokedException)
+        {
+            Deactivate();
+            return null;
+        }
+        catch (GestioProUnavailableException ex)
+        {
+            // restano gli ultimi valori ricevuti; si riprova tra poco, senza far aspettare la pagina ogni volta
+            logger.LogInformation("Statistiche di Shard non disponibili: {Reason}", ex.Message);
+            shardStats = new(state.DeviceId, cached?.Value, now.AddMinutes(2));
+            return cached?.Value;
         }
     }
 

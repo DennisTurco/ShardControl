@@ -100,8 +100,24 @@ dotnet run
 
 In Production i dati vanno in `%ProgramData%\Shard\ShardControl` e i controlli sono quelli veri. L'interfaccia va aperta dall'app nella barra: nel browser manca il token locale.
 
-Per installarlo come servizio vero (passo dell'installer, ancora da fare), da amministratore:
-`sc.exe create ShardControl binPath= "C:\ShardControlTest\ShardControl.Service.exe" start= auto` e poi `sc.exe start ShardControl`.
+## Installer
+
+Un MSI per tutti gli utenti del PC, con .NET incluso: servizio Windows `ShardControl` (LocalSystem, parte con il PC) e app nella barra all'accesso. Solo su Windows a 64 bit; WiX si scarica da solo da NuGet.
+
+```powershell
+.\installer\build.ps1 -GestioProUrl https://api.shardpc.it   # crea installer\dist\ShardControl-<versione>.msi
+```
+
+| Operazione | Comando (da amministratore) |
+| --- | --- |
+| Installare o aggiornare senza finestre | `msiexec /i ShardControl-0.1.0.msi /qn /norestart` |
+| Disinstallare, tenendo storico e collegamento | `msiexec /x ShardControl-0.1.0.msi /qn` |
+| Disinstallare togliendo anche i dati | `msiexec /x ShardControl-0.1.0.msi /qn RIMUOVIDATI=1` |
+
+- La versione è in `Directory.Build.props`: va alzata a ogni rilascio.
+- Con doppio clic l'app si apre a fine installazione; in quella silenziosa parte al prossimo accesso.
+- `installer\prova.ps1`, da amministratore, installa, controlla, aggiorna e disinstalla.
+- L'MSI non è firmato: Windows avvisa che l'autore è sconosciuto.
 
 ## Configurazione (`appsettings.json`, sezione `ShardControl`)
 

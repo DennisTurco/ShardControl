@@ -6,7 +6,7 @@ export type CheckStatus = 'ok' | 'warning' | 'critical' | 'info' | 'unavailable'
 export type FixKind = 'service' | 'openUri'
 export type Tier = 'base' | 'pro' | 'vip'
 export type PlanSource = 'none' | 'assistanceContract' | 'subscription'
-export type ScanType = 'quick' | 'full'
+export type ScanType = 'quick' | 'full' | 'deep'
 
 export interface FixOption { id: string; label: string; kind: FixKind; uri: string | null }
 export interface CheckResult { id: string; title: string; status: CheckStatus; detail: string; penalty: number; fix: FixOption | null }
@@ -14,7 +14,7 @@ export interface CheckupReport { createdAt: string; machineName: string; osDescr
 export interface ScorePoint { createdAt: string; score: number }
 export interface FixResult { fixId: string; success: boolean; message: string; openUri: string | null }
 export interface FixAllResult { scoreBefore: number; scoreAfter: number; fixes: FixResult[]; report: CheckupReport }
-export interface ScanState { running: boolean; type: ScanType | null; startedAt: string | null; finishedAt: string | null; threatsFound: number | null; message: string | null }
+export interface ScanState { running: boolean; type: ScanType | null; startedAt: string | null; finishedAt: string | null; threatsFound: number | null; message: string | null; deepChecks: CheckResult[] | null }
 export interface AppStatus {
   tier: Tier; planSource: PlanSource; customerName: string | null; planUntil: string | null
   lastCheckup: CheckupReport | null; scan: ScanState; cloudConfigured: boolean; lastSync: string | null; appVersion: string; isolated: boolean
@@ -27,10 +27,16 @@ export interface HardwareInventory {
   manufacturer: string | null; model: string | null; serialNumber: string | null; osDescription: string; windowsActivated: boolean | null
   biosVersion: string | null; biosDate: string | null; cpu: string | null; cpuCores: number | null; ramBytes: number | null; ramDescription: string | null
   ramSlotsUsed: number | null; ramSlotsTotal: number | null; gpus: string[]; disks: DiskInfo[]; systemDriveTotalBytes: number | null; systemDriveFreeBytes: number | null
-  network: NetworkAdapterInfo[]; installedPrograms: number | null; tpm2: boolean | null; secureBoot: boolean | null; isSampleData: boolean
+  network: NetworkAdapterInfo[]; installedPrograms: number | null; tpm2: boolean | null; secureBoot: boolean | null; isSampleData: boolean; serialFromMotherboard: boolean
+  warrantyUntil: string | null; warrantyProvider: string | null
 }
 export interface LiveHealth { at: string; cpuLoadPercent: number | null; ramUsedPercent: number | null; ramTotalBytes: number | null; cpuTemperatureC: number | null; gpuTemperatureC: number | null; diskTemperatureC: number | null }
 export interface StabilityReport { days: number; blueScreens: number; unexpectedShutdowns: string[]; appCrashes: { app: string; count: number }[]; averageBootSeconds: number | null }
+/** Da Shard (Pro e VIP): null se non c'è niente di vero da mostrare. */
+export interface ShardStats {
+  assistance: { interventions: number; minutes: number; hourlyRate: number | null } | null
+  comparison: { deviceScore: number; averageScore: number; betterThanPercent: number; devices: number } | null
+}
 export interface CpuPoint { at: string; average: number; max: number }
 export interface MonthValue { month: string; value: number | null }
 export interface StatsReport {
@@ -92,6 +98,7 @@ export const api = {
   stability: () => call<StabilityReport>('/health/stability'),
   cpuWeek: () => call<CpuPoint[]>('/health/cpu'),
   stats: () => call<StatsReport>('/stats'),
+  shardStats: () => call<ShardStats | null>('/stats/shard'),
   events: () => call<SecurityEvent[]>('/events'),
   emergency: () => call<EmergencyState>('/emergency'),
   isolate: () => call<EmergencyState>('/emergency', { method: 'POST' }),

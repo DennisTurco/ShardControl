@@ -2,8 +2,10 @@ using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Configuration;
 using ShardControl.Contracts;
+using ShardControl.Service.Cloud;
 using ShardControl.Service.Security;
 
 namespace ShardControl.Tests;
@@ -34,7 +36,7 @@ public sealed class FakeGestioProTests : IDisposable
         var client = factory.CreateClient();
         owned.Add(client);
         owned.Add(factory);
-        client.DefaultRequestHeaders.Add(LocalApiToken.HeaderName, File.ReadAllText(Path.Combine(dir.Path, "ui-token")));
+        client.DefaultRequestHeaders.Add(LocalApiToken.HeaderName, factory.Services.GetRequiredService<LocalApiToken>().Value);
         return client;
     }
 
@@ -50,6 +52,23 @@ public sealed class FakeGestioProTests : IDisposable
 
         var unknown = await dev.PostAsJsonAsync("/api/activation", new ActivationRequest("SHRD-AAAA-BBBB"), TestJson.Options);
         Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
+    }
+
+    [Fact]
+    public async Task Warranty_from_shard_reaches_the_hardware_page()
+    {
+        var dev = Start("Development");
+        // PC non collegato: nessuna garanzia inventata
+        Assert.Null((await dev.GetFromJsonAsync<HardwareInventory>("/api/hardware", TestJson.Options))!.WarrantyUntil);
+
+        await dev.PostAsJsonAsync("/api/activation", new ActivationRequest("SHRD-TEST-VIP1"), TestJson.Options);
+        var factory = owned.OfType<WebApplicationFactory<Program>>().Single();
+        await factory.Services.GetRequiredService<DeviceService>().HeartbeatAsync(null, default);
+
+        // l'hardware è già in memoria da prima: la garanzia arriva lo stesso
+        var hardware = await dev.GetFromJsonAsync<HardwareInventory>("/api/hardware", TestJson.Options);
+        Assert.NotNull(hardware!.WarrantyUntil);
+        Assert.Equal("Shard", hardware.WarrantyProvider);
     }
 
     [Fact]

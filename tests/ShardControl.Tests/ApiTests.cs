@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using ShardControl.Contracts;
 using ShardControl.Service.Security;
 
@@ -20,17 +20,15 @@ public sealed class ApiTests : IDisposable
         factory = new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
             b.UseEnvironment("Testing");
-            b.ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(new Dictionary<string, string?>
-            {
-                ["ShardControl:DataDirectory"] = dir.Path,
-                ["ShardControl:UseSampleData"] = "true",
-                ["ShardControl:GestioProBaseUrl"] = "",
-            }));
+            // UseSetting (non ConfigureAppConfiguration): Program.cs legge questi valori prima di creare l'host.
+            // Senza, su Windows i test userebbero il PC vero e "Correggi tutto" ne cambierebbe le impostazioni.
+            b.UseSetting("ShardControl:DataDirectory", dir.Path);
+            b.UseSetting("ShardControl:UseSampleData", "true");
+            b.UseSetting("ShardControl:GestioProBaseUrl", "");
         });
         client = factory.CreateClient();
-        // il servizio scrive il token all'avvio: lo legge come farebbe l'interfaccia
-        _ = factory.Services;
-        client.DefaultRequestHeaders.Add(LocalApiToken.HeaderName, File.ReadAllText(Path.Combine(dir.Path, "ui-token")));
+        // dal servizio e non dal file ui-token: il file si scrive ad avvio finito, il test potrebbe arrivare prima
+        client.DefaultRequestHeaders.Add(LocalApiToken.HeaderName, factory.Services.GetRequiredService<LocalApiToken>().Value);
     }
 
     public void Dispose()

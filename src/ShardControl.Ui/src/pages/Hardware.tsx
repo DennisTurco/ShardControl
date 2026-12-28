@@ -14,6 +14,13 @@ function age(biosDate: string | null) {
   return [y ? `${y} ${y === 1 ? 'anno' : 'anni'}` : '', m ? `${m} ${m === 1 ? 'mese' : 'mesi'}` : ''].filter(Boolean).join(' e ') || 'meno di un mese'
 }
 
+/** La garanzia vale fino alla fine del giorno di scadenza. */
+function warranty(until: string, provider: string | null) {
+  const expired = new Date(`${until}T23:59:59`).getTime() < Date.now()
+  const date = new Date(`${until}T00:00:00`).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric' })
+  return { expired, text: `${expired ? 'Scaduta il' : 'Valida fino al'} ${date}${provider ? ` · ${provider}` : ''}` }
+}
+
 function Row({ label, children, cls }: { label: string; children: ReactNode; cls?: string }) {
   return <div className="r"><span>{label}</span><b className={cls}>{children}</b></div>
 }
@@ -30,6 +37,7 @@ export default function Hardware() {
   const usedPct = used != null && hw.systemDriveTotalBytes ? Math.round((100 * used) / hw.systemDriveTotalBytes) : null
   const upgrade = hw.tpm2 && hw.secureBoot
   const estimatedAge = age(hw.biosDate)
+  const cover = hw.warrantyUntil ? warranty(hw.warrantyUntil, hw.warrantyProvider) : null
 
   return (
     <div className="page">
@@ -38,9 +46,10 @@ export default function Hardware() {
       <div className="hwgrid">
         <div className="hw"><h4>Sistema</h4>
           <Row label="Modello">{[hw.manufacturer, hw.model].filter(Boolean).join(' ') || '—'}</Row>
-          <Row label="Numero di serie"><span className="mono">{hw.serialNumber ?? '—'}</span></Row>
+          <Row label={hw.serialFromMotherboard ? 'Numero di serie (scheda madre)' : 'Numero di serie'}><span className="mono">{hw.serialNumber ?? '—'}</span></Row>
           <Row label="Windows" cls={hw.windowsActivated === false ? 'warn' : undefined}>{hw.osDescription}{hw.windowsActivated == null ? '' : hw.windowsActivated ? ' · attivato' : ' · non attivato'}</Row>
           {estimatedAge && <Row label="Età stimata">{estimatedAge}</Row>}
+          {cover && <Row label="Garanzia" cls={cover.expired ? 'warn' : undefined}>{cover.text}</Row>}
           <Row label="BIOS">{hw.biosVersion ?? '—'}{hw.biosDate ? ` (${new Date(hw.biosDate).getFullYear()})` : ''}</Row>
         </div>
         <div className="hw"><h4>Processore e memoria</h4>

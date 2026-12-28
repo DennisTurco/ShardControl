@@ -119,12 +119,20 @@ if (app.Environment.IsDevelopment()) app.UseCors();
 
 // interfaccia compilata (wwwroot), servita dallo stesso indirizzo
 app.UseDefaultFiles();
-app.UseStaticFiles();
+// index.html va sempre richiesto: dopo un aggiornamento deve puntare ai file nuovi (gli altri hanno l'hash nel nome)
+var staticFiles = new StaticFileOptions
+{
+    OnPrepareResponse = c =>
+    {
+        if (c.File.Name == "index.html") c.Context.Response.Headers.CacheControl = "no-cache";
+    },
+};
+app.UseStaticFiles(staticFiles);
 
 app.MapShardControlApi();
 app.MapCustomerAreaApi();
 app.MapInsightsApi();
-app.MapFallbackToFile("index.html");
+app.MapFallbackToFile("index.html", staticFiles);
 
 try
 {

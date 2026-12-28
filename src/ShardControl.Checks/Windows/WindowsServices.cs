@@ -107,6 +107,18 @@ public sealed class DefenderScanService(TimeProvider time, ILogger<DefenderScanS
             logger.LogWarning(ex, "Scansione non riuscita");
             final = Current with { Running = false, FinishedAt = time.GetUtcNow(), Message = "La scansione non è riuscita" };
         }
+        if (type == ScanType.Deep)
+        {
+            // anche se Defender non parte (es. antivirus di terze parti) questi controlli servono lo stesso
+            IReadOnlyList<CheckResult> deep;
+            try { deep = DeepScanEvaluator.Evaluate(await WindowsDeepScan.CaptureAsync(CancellationToken.None)); }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Controlli approfonditi non riusciti");
+                deep = [DeepScanEvaluator.Unavailable];
+            }
+            final = final with { DeepChecks = deep, FinishedAt = time.GetUtcNow() };
+        }
         lock (gate) current = final;
     }
 }

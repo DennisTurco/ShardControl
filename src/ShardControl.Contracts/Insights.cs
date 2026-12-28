@@ -2,7 +2,7 @@ namespace ShardControl.Contracts;
 
 // Hardware, salute, statistiche, eventi ed emergenza: dati letti dal PC, che restano sul PC.
 
-/// <summary>Inventario del PC letto da Windows.</summary>
+/// <summary>Inventario del PC letto da Windows. Solo la garanzia arriva da GestioPro (la inserisce Shard): null se non si conosce.</summary>
 public sealed record HardwareInventory(
     string? Manufacturer,
     string? Model,
@@ -25,7 +25,10 @@ public sealed record HardwareInventory(
     int? InstalledPrograms,
     bool? Tpm2,
     bool? SecureBoot,
-    bool IsSampleData);
+    bool IsSampleData,
+    bool SerialFromMotherboard = false,
+    DateOnly? WarrantyUntil = null,
+    string? WarrantyProvider = null);
 
 /// <summary>Disco fisico. Health: "Healthy", "Warning", "Unhealthy" (come Windows).</summary>
 public sealed record DiskInfo(string Name, string? MediaType, long SizeBytes, string? Health, int? WearPercent, int? TemperatureC, long? PowerOnHours);

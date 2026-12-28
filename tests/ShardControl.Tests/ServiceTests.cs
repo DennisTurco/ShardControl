@@ -127,6 +127,78 @@ public class GestioProClientTests
     }
 
     [Fact]
+    public async Task Shard_stats_keep_the_last_values_when_shard_does_not_answer()
+    {
+        using var dir = new TempDir();
+        var paths = new DataPaths(Options.Create(new ShardControlOptions { DataDirectory = dir.Path }));
+        var store = new DeviceStateStore(paths, new DevelopmentSecretProtector(), TestJson.Options);
+        store.Save(new DeviceState("d1", store.ProtectToken("tok"), "Studio Bianchi", Tier.Pro, PlanSource.AssistanceContract, null, null));
+        var clock = new ManualTime();
+        var status = HttpStatusCode.OK;
+        var calls = 0;
+        var client = new GestioProClient(new HttpClient(new FuncHandler(request =>
+        {
+            calls++;
+            Assert.Equal("/api/v1/shard-control/devices/stats", request.RequestUri!.AbsolutePath);
+            Assert.Null(request.Content);
+            return new HttpResponseMessage(status) { Content = new StringContent("""{"assistance":{"interventions":4,"minutes":125,"hourlyRate":32.5},"comparison":null}""", Encoding.UTF8, "application/json") };
+        })), Options.Create(new ShardControlOptions { GestioProBaseUrl = "https://gestiopro.example" }), TestJson.Options);
+        var device = new DeviceService(client, store, clock, NullLogger<DeviceService>.Instance);
+
+        Assert.Equal(new AssistanceStats(4, 125, 32.5m), (await device.ShardStatsAsync(default))!.Assistance);
+        await device.ShardStatsAsync(default);
+        Assert.Equal(1, calls);
+
+        clock.Now += TimeSpan.FromHours(2);
+        status = HttpStatusCode.NotFound; // anche un GestioPro senza questo endpoint
+        Assert.Equal(4, (await device.ShardStatsAsync(default))!.Assistance!.Interventions);
+        Assert.NotNull(device.Current);
+
+        // versione Base: nessuna chiamata
+        store.Save(device.Current! with { Tier = Tier.Base });
+        calls = 0;
+        Assert.Null(await device.ShardStatsAsync(default));
+        Assert.Equal(0, calls);
+    }
+
+    private sealed class ManualTime : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = DateTimeOffset.UtcNow;
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    private sealed class FuncHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) => Task.FromResult(respond(request));
+    }
+
+    [Fact]
+    public async Task Heartbeat_saves_and_clears_the_warranty()
+    {
+        using var dir = new TempDir();
+        var paths = new DataPaths(Options.Create(new ShardControlOptions { DataDirectory = dir.Path }));
+        var store = new DeviceStateStore(paths, new DevelopmentSecretProtector(), TestJson.Options);
+        // file scritto da una versione senza garanzia
+        File.WriteAllText(paths.DeviceState, """{"deviceId":"d1","protectedToken":"dev:dG9r","customerName":"Studio Bianchi","tier":"pro","planSource":"assistanceContract"}""");
+
+        async Task<DeviceState> Heartbeat(string body)
+        {
+            var device = new DeviceService(Client(new StubHandler(HttpStatusCode.OK, body)), store, TimeProvider.System, NullLogger<DeviceService>.Instance);
+            await device.HeartbeatAsync(80, default);
+            return device.Current!;
+        }
+
+        var state = await Heartbeat("""{"tier":"pro","planSource":"assistanceContract","warrantyUntil":"2028-08-14","warrantyProvider":"Shard"}""");
+        Assert.Equal(new DateOnly(2028, 8, 14), state.WarrantyUntil);
+        Assert.Equal("Shard", state.WarrantyProvider);
+
+        // GestioPro senza garanzia (o di una versione precedente): non resta il valore vecchio
+        state = await Heartbeat("""{"tier":"pro","planSource":"assistanceContract"}""");
+        Assert.Null(state.WarrantyUntil);
+        Assert.Null(state.WarrantyProvider);
+    }
+
+    [Fact]
     public async Task Revoked_device_goes_back_to_base_and_keeps_nothing_secret()
     {
         using var dir = new TempDir();

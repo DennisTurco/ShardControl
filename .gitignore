@@ -6,6 +6,7 @@ obj/
 node_modules/
 src/ShardControl.Ui/dist/
 src/ShardControl.Service/wwwroot/
+installer/dist/
 
 # localdata for tests
 .shardcontrol-dev

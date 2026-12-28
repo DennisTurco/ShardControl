@@ -30,6 +30,12 @@ public sealed record DiskStatus(string? Health, long FreeBytes, long TotalBytes)
     public double FreePercent => TotalBytes > 0 ? FreeBytes * 100.0 / TotalBytes : 0;
 }
 
+/// <summary>Aggiornamenti di Windows. Le firme dell'antivirus non contano: hanno il loro controllo.</summary>
+/// <param name="Pending">Da scaricare o installare.</param>
+/// <param name="AwaitingRestart">Installati, si completano solo riavviando il PC.</param>
+/// <param name="Optional">Facoltativi: Windows li propone ma non li installa da solo.</param>
+public sealed record UpdateStatus(int Pending, int AwaitingRestart = 0, int Optional = 0);
+
 /// <summary>Esito dell'ultimo backup di Backup Manager.</summary>
 public sealed record BackupStatus(DateTimeOffset? LastSuccess, bool LastRunFailed, int FailedDays);
 
@@ -41,7 +47,7 @@ public sealed record MachineSnapshot(
     DefenderStatus? Defender,
     IReadOnlyList<string> ThirdPartyAntivirus,
     IReadOnlyList<FirewallProfile>? Firewall,
-    int? PendingUpdates,
+    UpdateStatus? Updates,
     DiskStatus? Disk,
     bool? UacEnabled,
     bool? Smb1Enabled,

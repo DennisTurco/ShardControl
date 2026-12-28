@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
@@ -16,6 +17,7 @@ internal sealed class MainWindow : Form
     {
         "ms-settings:windowsupdate",
         "ms-settings:storagesense",
+        "ms-settings:startupapps",
     };
 
     private readonly WebView2 web = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Color.Black };
@@ -32,6 +34,27 @@ internal sealed class MainWindow : Form
         Controls.Add(web);
         Load += async (_, _) => await InitAsync();
     }
+
+    /// <summary>Barra del titolo scura come l'interfaccia. I colori precisi valgono da Windows 11; su Windows 10 resta il tema scuro di sistema.</summary>
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        SetDwm(DwmUseImmersiveDarkMode, 1);
+        SetDwm(DwmCaptionColor, ColorTranslator.ToWin32(Color.Black));
+        SetDwm(DwmTextColor, ColorTranslator.ToWin32(Color.FromArgb(0xF2, 0xF2, 0xF2)));
+        SetDwm(DwmBorderColor, ColorTranslator.ToWin32(Color.FromArgb(0x2C, 0x2C, 0x2C)));
+
+        // un attributo non supportato restituisce un errore e viene ignorato
+        void SetDwm(int attribute, int value) => _ = DwmSetWindowAttribute(Handle, attribute, ref value, sizeof(int));
+    }
+
+    private const int DwmUseImmersiveDarkMode = 20;
+    private const int DwmBorderColor = 34;
+    private const int DwmCaptionColor = 35;
+    private const int DwmTextColor = 36;
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
 
     private async Task InitAsync()
     {
@@ -75,6 +98,8 @@ internal sealed class MainWindow : Form
         core.NewWindowRequested += (_, e) => { e.Handled = true; if (e.Uri.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) OpenExternal(e.Uri); };
         core.WebMessageReceived += (_, e) => HandleMessage(e.WebMessageAsJson);
 
+        // l'interfaccia arriva dal servizio locale: la copia in memoria può solo mostrare una versione vecchia
+        await core.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.DiskCache);
         web.Source = ServiceConnection.BaseUri;
     }
 

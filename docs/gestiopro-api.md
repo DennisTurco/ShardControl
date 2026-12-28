@@ -34,7 +34,9 @@ Errori: `400`, `404`, `409` o `410` per un codice non valido, già usato o scadu
 { "appVersion": "0.1.0", "lastScore": 85 }
 ```
 
-`200`: `{ "tier": "pro", "planSource": "assistanceContract", "planUntil": "…", "customerName": "Studio Bianchi" }`. Aggiorna `LastSeenAt` del dispositivo.
+`200`: `{ "tier": "pro", "planSource": "assistanceContract", "planUntil": "…", "customerName": "Studio Bianchi", "warrantyUntil": "2028-08-14", "warrantyProvider": "Shard" }`. Aggiorna `LastSeenAt` del dispositivo.
+
+La garanzia la inserisce Shard a mano in GestioPro (Windows non la conosce): `warrantyUntil` è `null` se non si sa, `warrantyProvider` è `null` per il produttore o `"Shard"` per un PC assemblato da Shard. L'app la mostra nella pagina Hardware.
 
 ### `POST emergency` (pulsante di emergenza)
 
@@ -48,11 +50,23 @@ Mandato **prima** di scollegare il PC dalla rete, con 10 secondi al massimo. Ges
 
 Corpo: `CheckupReport` (data, nome del PC, Windows, score, elenco dei controlli con id, stato, dettaglio, punti). Risposta `204`.
 
+### `GET stats` (solo Pro e VIP, l'app la tiene un'ora)
+
+```json
+{ "assistance": { "interventions": 4, "minutes": 125, "hourlyRate": 40 },
+  "comparison": { "deviceScore": 85, "averageScore": 71, "betterThanPercent": 58, "devices": 24 } }
+```
+
+- `assistance`: interventi chiusi negli ultimi 12 mesi **mentre un contratto era attivo**, per tutto il cliente. `null` senza contratto attivo. Un intervento più lungo di 10 ore (cronometro dimenticato) conta come numero ma non come tempo. `hourlyRate` è l'impostazione `ShardHourlyRate` di GestioPro (IVA esclusa), `null` se vuota: l'app mostra solo le ore.
+- `comparison`: media anonima dei PC degli **altri** clienti visti negli ultimi 30 giorni. `null` con meno di 5 PC o meno di 3 clienti, perché la media rivelerebbe il punteggio di qualcuno.
+- `204` per la versione Base; `404` da un GestioPro precedente: l'app dice che i dati non sono disponibili.
+
 ## Per Shard (Admin e Operator, token JWT di GestioPro)
 
 - `POST /api/v1/shard-control/codes` `{ customerId, validDays? }` → `{ code, customerId, expiresAt }`: codice monouso, 30 giorni se non indicato.
 - `GET /api/v1/shard-control/devices`: tutti i PC collegati con ultimo segnale, ultimo score e livello.
 - `POST /api/v1/shard-control/devices/{id}/revoke`: al segnale successivo il PC torna Base.
+- `PUT /api/v1/shard-control/devices/{id}/warranty` `{ warrantyUntil, warrantyProvider }`: garanzia del PC, `204`.
 
 ## Regola del livello (in GestioPro)
 

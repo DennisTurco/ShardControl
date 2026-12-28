@@ -81,7 +81,10 @@ public sealed class FakeGestioPro(JsonSerializerOptions json, TimeProvider time)
                 return new HttpResponseMessage(HttpStatusCode.Unauthorized);
             return action switch
             {
-                "heartbeat" when method == "POST" => Json(new HeartbeatResponse(p.Tier, p.Source, PlanUntil(p.Source), Customer)),
+                "heartbeat" when method == "POST" => Json(new HeartbeatResponse(p.Tier, p.Source, PlanUntil(p.Source), Customer, Warranty(p).Until, Warranty(p).Provider)),
+                "stats" when method == "GET" => Json(new ShardStats(
+                    p.Source == PlanSource.AssistanceContract ? new AssistanceStats(4, 125, 40) : null,
+                    new ScoreComparison(74, 71, 58, 24))),
                 "checkups" when method == "POST" => new HttpResponseMessage(HttpStatusCode.NoContent),
                 "emergency" when method == "POST" => new HttpResponseMessage(HttpStatusCode.NoContent),
                 _ => new HttpResponseMessage(HttpStatusCode.NotFound),
@@ -161,6 +164,18 @@ public sealed class FakeGestioPro(JsonSerializerOptions json, TimeProvider time)
         if (method == "PUT" && path.StartsWith("/api/v1/users/")) return new HttpResponseMessage(HttpStatusCode.Forbidden);
 
         return new HttpResponseMessage(HttpStatusCode.NotFound);
+    }
+
+    /// <summary>Garanzia di prova: PRO1 scaduta, VIP1 valida e di Shard, ABBO sconosciuta.</summary>
+    private (DateOnly? Until, string? Provider) Warranty((Tier Tier, PlanSource Source) plan)
+    {
+        var today = DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
+        return plan switch
+        {
+            (Tier.Vip, _) => (today.AddYears(2), "Shard"),
+            (_, PlanSource.AssistanceContract) => (today.AddMonths(-4), null),
+            _ => (null, null),
+        };
     }
 
     private DateTimeOffset? PlanUntil(PlanSource source) =>

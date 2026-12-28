@@ -17,7 +17,7 @@ public sealed class SampleMachine
         Defender: new DefenderStatus(true, true, SignatureAgeDays: 0, FullScanAgeDays: 45, ActiveThreats: 0, ControlledFolderAccess: false),
         ThirdPartyAntivirus: [],
         Firewall: [new("Domain", true), new("Private", true), new("Public", false)],
-        PendingUpdates: 3,
+        Updates: new UpdateStatus(Pending: 3),
         Disk: new DiskStatus("Healthy", FreeBytes: 158L << 30, TotalBytes: 476L << 30),
         UacEnabled: true,
         Smb1Enabled: false,
@@ -64,7 +64,7 @@ public sealed class SampleFixService(SampleMachine machine, IScanService scans) 
                 break;
             case Fixes.OpenWindowsUpdate:
                 // nella prova si finge che l'utente installi gli aggiornamenti
-                machine.Update(s => s with { PendingUpdates = 0 });
+                machine.Update(s => s with { Updates = new UpdateStatus(0) });
                 result = new(fixId, true, "Apri Windows Update per installare gli aggiornamenti", Fixes.WindowsUpdateUri);
                 break;
             case Fixes.OpenStorageSettings:
@@ -88,6 +88,11 @@ public sealed class SampleScanService(SampleMachine machine, TimeProvider time) 
     private readonly Lock gate = new();
     private ScanState current = ScanState.Idle;
 
+    private static readonly DeepSnapshot SampleDeepScan = new(
+        new StartupCounts(Autostart: 9, Service: 142, Driver: 38, Task: 61),
+        [new StartupItem("autostart", "svchost", "chiave Run", @"C:\Users\Maria\AppData\Roaming\upd\svchost.exe", "NotSigned", SystemName: true)],
+        [new ListeningPort(445, "System")], Smb1: false, RemoteDesktop: false, RemoteDesktopNla: true);
+
     /// <summary>Durata simulata delle scansioni.</summary>
     public TimeSpan QuickDuration { get; init; } = TimeSpan.FromSeconds(15);
     public TimeSpan FullDuration { get; init; } = TimeSpan.FromSeconds(40);
@@ -107,7 +112,8 @@ public sealed class SampleScanService(SampleMachine machine, TimeProvider time) 
             if (type == ScanType.Full)
                 machine.Update(s => s with { Defender = s.Defender! with { FullScanAgeDays = 0 } });
             lock (gate)
-                current = current with { Running = false, FinishedAt = time.GetUtcNow(), ThreatsFound = 0, Message = "Nessuna minaccia trovata" };
+                current = current with { Running = false, FinishedAt = time.GetUtcNow(), ThreatsFound = 0, Message = "Nessuna minaccia trovata",
+                    DeepChecks = type == ScanType.Deep ? DeepScanEvaluator.Evaluate(SampleDeepScan) : null };
         });
         return true;
     }

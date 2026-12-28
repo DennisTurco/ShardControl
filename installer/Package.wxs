@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Installer di Shard Control: servizio Windows (LocalSystem) e app nella barra per tutti gli utenti.
+  Silenzioso (MeshCentral):  msiexec /i ShardControl-x.y.z.msi /qn /norestart
+  Disinstallazione:          msiexec /x ShardControl-x.y.z.msi /qn        (storico e collegamento a Shard restano)
+  ... togliendo anche i dati: msiexec /x ShardControl-x.y.z.msi /qn RIMUOVIDATI=1
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+  <!-- UpgradeCode: non cambia mai, è quello che fa riconoscere le versioni precedenti -->
+  <Package Name="Shard Control" Manufacturer="Shard" Version="$(var.ProductVersion)" UpgradeCode="6F0B7E0C-3C1D-4B7A-9E55-2D8A41C7B0F3"
+           Language="1040" Codepage="1252" Scope="perMachine" Compressed="yes">
+    <SummaryInformation Description="Shard Control" Manufacturer="Shard" Codepage="1252" />
+    <MajorUpgrade Schedule="afterInstallInitialize" AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="Su questo PC c'è già una versione più recente di Shard Control." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <Icon Id="ShardControl.ico" SourceFile="..\assets\icon\shardcontrol.ico" />
+    <Property Id="ARPPRODUCTICON" Value="ShardControl.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://shardpc.it" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+    <Property Id="RIMUOVIDATI" Secure="yes" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="ShardFolder" Name="Shard">
+        <Directory Id="INSTALLFOLDER" Name="Shard Control">
+          <Directory Id="ServiceFolder" Name="Servizio" />
+          <Directory Id="AppFolder" Name="App" />
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="CommonAppDataFolder">
+      <Directory Id="ShardDataFolder" Name="Shard">
+        <Directory Id="DataFolder" Name="ShardControl" />
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <Feature Id="Principale" Title="Shard Control">
+      <ComponentGroupRef Id="ServiceFiles" />
+      <ComponentGroupRef Id="AppFiles" />
+      <ComponentRef Id="ServiceExe" />
+      <ComponentRef Id="AppExe" />
+      <ComponentRef Id="Data" />
+    </Feature>
+
+    <!-- servizio -->
+    <Component Id="ServiceExe" Directory="ServiceFolder">
+      <File Id="ServiceExe" Source="$(var.ServiceDir)\ShardControl.Service.exe" KeyPath="yes" />
+      <ServiceInstall Id="ServiceInstall" Name="ShardControl" DisplayName="Shard Control"
+                      Description="Controlla la sicurezza e la salute del PC per l'app Shard Control."
+                      Type="ownProcess" Start="auto" ErrorControl="normal" Vital="yes">
+        <util:ServiceConfig FirstFailureActionType="restart" SecondFailureActionType="restart" ThirdFailureActionType="none"
+                            RestartServiceDelayInSeconds="60" ResetPeriodInDays="1" />
+      </ServiceInstall>
+      <ServiceControl Id="ServiceControl" Name="ShardControl" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+    </Component>
+    <ComponentGroup Id="ServiceFiles" Directory="ServiceFolder">
+      <Files Include="$(var.ServiceDir)\**">
+        <Exclude Files="$(var.ServiceDir)\ShardControl.Service.exe" />
+      </Files>
+    </ComponentGroup>
+
+    <!-- app nella barra: parte all'accesso di ogni utente -->
+    <Component Id="AppExe" Directory="AppFolder">
+      <File Id="AppExe" Source="$(var.AppDir)\ShardControl.exe" KeyPath="yes">
+        <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="Shard Control" Icon="ShardControl.ico" Advertise="yes" WorkingDirectory="AppFolder" />
+      </File>
+      <RegistryValue Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Run" Name="Shard Control" Type="string" Value="&quot;[#AppExe]&quot; --minimized" />
+    </Component>
+    <ComponentGroup Id="AppFiles" Directory="AppFolder">
+      <Files Include="$(var.AppDir)\**">
+        <Exclude Files="$(var.AppDir)\ShardControl.exe" />
+      </Files>
+    </ComponentGroup>
+
+    <!--
+      Dati: solo sistema e amministratori (il servizio è LocalSystem: un utente normale non deve poter mettere file qui).
+      Gli utenti attraversano la cartella per leggere ui-token, a cui il servizio dà il permesso.
+    -->
+    <Component Id="Data" Directory="DataFolder" Guid="B7F4D3E1-0A5C-4E0B-8C36-5B0E9A7D2C14">
+      <CreateFolder>
+        <PermissionEx Sddl="D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;0x1200a9;;;BU)" />
+      </CreateFolder>
+      <RegistryValue Root="HKLM" Key="Software\Shard\ShardControl" Name="Version" Type="string" Value="$(var.ProductVersion)" KeyPath="yes" />
+    </Component>
+
+    <!-- l'app aperta terrebbe occupati i suoi file e chiederebbe un riavvio -->
+    <CustomAction Id="ChiudiApp" DllEntry="WixSilentExec64" BinaryRef="Wix4UtilCA_X64" Execute="immediate" Return="ignore" />
+    <SetProperty Id="WixSilentExec64CmdLine" Value="&quot;[System64Folder]taskkill.exe&quot; /F /IM ShardControl.exe" Before="ChiudiApp" Sequence="execute" />
+
+    <!-- installazione a mano: l'app si apre subito. In quella silenziosa parte al prossimo accesso -->
+    <CustomAction Id="ApriApp" FileRef="AppExe" ExeCommand="" Impersonate="yes" Execute="immediate" Return="asyncNoWait" />
+
+    <CustomAction Id="EliminaDati" DllEntry="WixSilentExec64" BinaryRef="Wix4UtilCA_X64" Execute="deferred" Impersonate="no" Return="ignore" />
+    <SetProperty Id="EliminaDati" Value="&quot;[System64Folder]cmd.exe&quot; /c rmdir /s /q &quot;[CommonAppDataFolder]Shard\ShardControl&quot;" Before="EliminaDati" Sequence="execute" />
+
+    <InstallExecuteSequence>
+      <Custom Action="ChiudiApp" Before="InstallValidate" />
+      <Custom Action="EliminaDati" Before="InstallFinalize" Condition="REMOVE~=&quot;ALL&quot; AND RIMUOVIDATI=&quot;1&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="ApriApp" After="InstallFinalize" Condition="UILevel &gt; 2 AND NOT REMOVE~=&quot;ALL&quot;" />
+    </InstallExecuteSequence>
+  </Package>
+</Wix>

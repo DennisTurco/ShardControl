@@ -13,7 +13,9 @@ public sealed record DeviceState(
     Tier Tier,
     PlanSource PlanSource,
     DateTimeOffset? PlanUntil,
-    DateTimeOffset? LastSync);
+    DateTimeOffset? LastSync,
+    DateOnly? WarrantyUntil = null,
+    string? WarrantyProvider = null);
 
 /// <summary>Protegge il token del PC. Su Windows usa DPAPI (legato alla macchina).</summary>
 public interface ISecretProtector

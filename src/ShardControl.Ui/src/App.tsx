@@ -100,7 +100,7 @@ export default function App() {
         )}
         {!status && !error && <div style={{ display: 'flex', gap: 10, alignItems: 'center' }} className="muted"><ShardLoader /> Avvio in corso…</div>}
         {status && page === 'overview' && <Overview status={status} onChanged={refresh} />}
-        {status && page === 'stats' && <Stats status={status} />}
+        {status && page === 'stats' && <Stats status={status} goPlans={() => setPage('plans')} />}
         {status && page === 'scan' && <Scan status={status} onChanged={refresh} />}
         {status && page === 'hardware' && <Hardware />}
         {status && page === 'health' && <Health status={status} goPlans={() => setPage('plans')} />}

@@ -1,0 +1,15 @@
+<!-- Non è nella soluzione: si compila solo su Windows, con build.ps1 (che prepara le cartelle da impacchettare). -->
+<!-- WiX 5 di proposito: dalla 6 in poi le aziende devono pagare la Open Source Maintenance Fee. -->
+<Project Sdk="WixToolset.Sdk/5.0.2">
+  <PropertyGroup>
+    <OutputName>ShardControl-$(ProductVersion)</OutputName>
+    <InstallerPlatform>x64</InstallerPlatform>
+    <Cultures>it-IT</Cultures>
+    <!-- ICE61: si puo' reinstallare la stessa versione; ICE60: file con versione ma senza lingua, innocuo -->
+    <SuppressIces>ICE60;ICE61</SuppressIces>
+    <DefineConstants>ProductVersion=$(ProductVersion);ServiceDir=$(ServiceDir);AppDir=$(AppDir)</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="WixToolset.Util.wixext" Version="5.0.2" />
+  </ItemGroup>
+</Project>

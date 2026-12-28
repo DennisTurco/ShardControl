@@ -31,10 +31,11 @@ public sealed class InsightsService(
 
     public async Task<HardwareInventory> HardwareAsync(CancellationToken ct)
     {
-        if (hardware is { } h && time.GetUtcNow() - h.At < TimeSpan.FromHours(1)) return h.Value;
-        var value = await source.ReadHardwareAsync(ct);
-        hardware = (value, time.GetUtcNow());
-        return value;
+        if (hardware is not { } h || time.GetUtcNow() - h.At >= TimeSpan.FromHours(1))
+            hardware = h = (await source.ReadHardwareAsync(ct), time.GetUtcNow());
+        // la garanzia arriva da GestioPro con il segnale: si aggiunge ogni volta, fuori dalla copia tenuta un'ora
+        var linked = device.Current;
+        return h.Value with { WarrantyUntil = linked?.WarrantyUntil, WarrantyProvider = linked?.WarrantyProvider };
     }
 
     public Task<LiveHealth> LiveAsync(CancellationToken ct) => source.ReadLiveAsync(ct);
@@ -181,11 +182,14 @@ public sealed class InsightsService(
     {
         var s = scans.Current;
         if (s.Running || s.FinishedAt is not { } end || s.StartedAt is not { } start) return;
-        var kind = s.Type == ScanType.Full ? "completa" : "rapida";
+        var kind = s.Type switch { ScanType.Full => "completa", ScanType.Deep => "approfondita", _ => "rapida" };
         var found = s.ThreatsFound ?? 0;
-        store.AddEvent($"scan:{start.UtcTicks}", end, "scan", found > 0 ? "warn" : "ok", $"Scansione {kind} terminata", s.Message ?? "",
+        var toCheck = (s.DeepChecks ?? []).Where(c => c.Status is CheckStatus.Warning or CheckStatus.Critical).ToList();
+        store.AddEvent($"scan:{start.UtcTicks}", end, "scan", found > 0 || toCheck.Count > 0 ? "warn" : "ok", $"Scansione {kind} terminata",
+            (s.Message ?? "") + (toCheck.Count > 0 ? $" · {toCheck.Count} punti da controllare" : ""),
             [new(start, "info", $"Scansione {kind} avviata", "Microsoft Defender controlla i file del PC"),
-             new(end, found > 0 ? "warn" : "ok", s.Message ?? "Scansione terminata", found > 0 ? "Le minacce sono state messe in quarantena" : "Il PC è pulito")]);
+             new(end, found > 0 ? "warn" : "ok", s.Message ?? "Scansione terminata", found > 0 ? "Le minacce sono state messe in quarantena" : toCheck.Count > 0 ? "Restano dei punti da controllare" : "Il PC è pulito"),
+             .. toCheck.Select(c => new EventStep(end, c.Status == CheckStatus.Critical ? "crit" : "warn", c.Title, c.Detail))]);
     }
 
     public void RecordFixes(int scoreBefore, int scoreAfter, IReadOnlyList<FixResult> fixes)

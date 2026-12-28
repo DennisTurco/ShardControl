@@ -26,6 +26,7 @@ public static class CheckCatalog
         public const int OldSignatures = 15;
         public const int FirewallOff = 15;
         public const int PendingUpdates = 10;
+        public const int RestartRequired = 5;
         public const int NoRecentFullScan = 5;
         public const int DiskUnhealthy = 10;
         public const int LowDiskSpace = 5;

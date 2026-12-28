@@ -23,7 +23,8 @@ public sealed class WindowsProbe(ILogger<WindowsProbe> logger)
 
     public async Task<MachineSnapshot> CaptureAsync(CancellationToken ct)
     {
-        var pendingUpdates = await TryAsync("aggiornamenti", () => CountPendingUpdatesAsync(ct));
+        var updates = await TryAsync("aggiornamenti", () => ReadUpdatesAsync(ct))
+            ?? await TryAsync("aggiornamenti (Windows Update Agent)", () => ReadUpdatesFromAgentAsync(ct));
         return new MachineSnapshot(
             MachineName: Environment.MachineName,
             OsDescription: OsDescription(),
@@ -31,7 +32,7 @@ public sealed class WindowsProbe(ILogger<WindowsProbe> logger)
             Defender: Try("Defender", ReadDefender),
             ThirdPartyAntivirus: Try("antivirus di terze parti", ReadThirdPartyAntivirus) ?? [],
             Firewall: Try("firewall", ReadFirewall),
-            PendingUpdates: pendingUpdates,
+            Updates: updates,
             Disk: Try("disco", ReadDisk),
             UacEnabled: Try<bool?>("UAC", ReadUac),
             Smb1Enabled: Try<bool?>("SMBv1", ReadSmb1),
@@ -112,10 +113,43 @@ public sealed class WindowsProbe(ILogger<WindowsProbe> logger)
             .Select(p => new FirewallProfile(p["Name"] as string ?? "?", Wmi.Bool(p, "Enabled")))
             .ToList();
 
-    private static Task<int?> CountPendingUpdatesAsync(CancellationToken ct)
+    /// <summary>
+    /// Stesso stato della pagina Windows Update (WindowsUpdateManager, solo Windows recenti). Serve perché
+    /// Windows Update Agent può non segnalare i riavvii in sospeso, per esempio dopo i driver.
+    /// Passa da PowerShell: il progetto compila anche fuori da Windows e non può usare direttamente WinRT.
+    /// </summary>
+    private const string UpdatesCommand = """
+        $ErrorActionPreference = 'Stop'
+        $type = [Windows.Management.Update.WindowsUpdateManager, Windows.Management.Update, ContentType = WindowsRuntime]
+        $manager = [Activator]::CreateInstance($type, @('ShardControl'))
+        $pending = 0; $restart = 0; $optional = 0
+        foreach ($u in $manager.GetApplicableUpdates()) {
+            $reason = [string]$u.AttentionRequiredInfo.Reason
+            if ($reason -like '*Reboot*') { $restart++ }
+            elseif ($u.IsMinorImpact) { }
+            elseif ($reason -eq 'SeekerUpdate') { $optional++ }
+            else { $pending++ }
+        }
+        "$pending;$restart;$optional"
+        """;
+
+    private static async Task<UpdateStatus?> ReadUpdatesAsync(CancellationToken ct)
+    {
+        var (exit, output, error) = await PowerShellRunner.RunAsync(UpdatesCommand, UpdateSearchTimeout, ct);
+        if (exit != 0) throw new InvalidOperationException(error);
+        return ParseUpdates(output);
+    }
+
+    internal static UpdateStatus ParseUpdates(string output)
+    {
+        var n = output.Split(';').Select(int.Parse).ToArray();
+        return n.Length == 3 ? new UpdateStatus(n[0], n[1], n[2]) : throw new FormatException(output);
+    }
+
+    private static Task<UpdateStatus?> ReadUpdatesFromAgentAsync(CancellationToken ct)
     {
         // Windows Update Agent via COM: va eseguito su un thread dedicato e con un tempo massimo
-        var search = Task.Run<int?>(() =>
+        var search = Task.Run<UpdateStatus?>(() =>
         {
             var sessionType = Type.GetTypeFromProgID("Microsoft.Update.Session");
             if (sessionType is null) return null;
@@ -125,7 +159,10 @@ public sealed class WindowsProbe(ILogger<WindowsProbe> logger)
                 dynamic searcher = session.CreateUpdateSearcher();
                 searcher.Online = false; // usa la cache locale: più veloce, niente traffico
                 dynamic result = searcher.Search("IsInstalled=0 and IsHidden=0 and Type='Software'");
-                return (int)result.Updates.Count;
+                var systemInfoType = Type.GetTypeFromProgID("Microsoft.Update.SystemInfo");
+                dynamic? systemInfo = systemInfoType is null ? null : Activator.CreateInstance(systemInfoType);
+                var restart = systemInfo is not null && (bool)systemInfo.RebootRequired;
+                return new UpdateStatus((int)result.Updates.Count, AwaitingRestart: restart ? 1 : 0);
             }
             finally
             {

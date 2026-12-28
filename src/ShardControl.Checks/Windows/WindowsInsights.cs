@@ -34,6 +34,10 @@ public sealed class WindowsInsightSource(ILogger<WindowsInsightSource> logger) :
         var slots = Try("slot RAM", () => Wmi.Query(Cimv2, "SELECT MemoryDevices, Use FROM Win32_PhysicalMemoryArray")
             .Where(a => Wmi.Long(a, "Use") == 3).Sum(a => (int)(Wmi.Long(a, "MemoryDevices") ?? 0)));
         var drive = ReadSystemDrive();
+        // nei PC assemblati il produttore spesso non scrive il seriale: resta quello della scheda madre
+        var serial = Clean(bios?["SerialNumber"] as string);
+        var boardSerial = serial is not null ? null
+            : Try("scheda madre", () => Clean(Wmi.First(Cimv2, "SELECT SerialNumber FROM Win32_BaseBoard")?["SerialNumber"] as string));
 
         long ram = modules.Sum(m => Wmi.Long(m, "Capacity") ?? 0);
         string? ramDescription = null;
@@ -49,7 +53,7 @@ public sealed class WindowsInsightSource(ILogger<WindowsInsightSource> logger) :
         return new HardwareInventory(
             Manufacturer: Clean(cs?["Manufacturer"] as string),
             Model: Clean(cs?["Model"] as string),
-            SerialNumber: Clean(bios?["SerialNumber"] as string),
+            SerialNumber: serial ?? boardSerial,
             OsDescription: WindowsProbe.OsDescription(),
             WindowsActivated: Try("attivazione", ReadActivation),
             BiosVersion: Clean(bios?["SMBIOSBIOSVersion"] as string),
@@ -68,7 +72,8 @@ public sealed class WindowsInsightSource(ILogger<WindowsInsightSource> logger) :
             InstalledPrograms: Try("programmi", CountPrograms),
             Tpm2: Try("TPM", ReadTpm2),
             SecureBoot: Try("Secure Boot", ReadSecureBoot),
-            IsSampleData: false);
+            IsSampleData: false,
+            SerialFromMotherboard: boardSerial is not null);
     }, ct);
 
     public Task<LiveHealth> ReadLiveAsync(CancellationToken ct) => Task.Run(() =>
@@ -82,8 +87,7 @@ public sealed class WindowsInsightSource(ILogger<WindowsInsightSource> logger) :
             ramTotal = total * 1024;
             ramPercent = (int)Math.Round(100.0 * (total - (Wmi.Long(os, "FreePhysicalMemory") ?? 0)) / total);
         }
-        var diskTemp = Try("temperatura disco", () => Wmi.Query(StorageScope, "SELECT Temperature FROM MSFT_StorageReliabilityCounter")
-            .Select(r => Wmi.Long(r, "Temperature")).Where(t => t is > 0 and < 120).Max());
+        var diskTemp = Try("temperatura disco", () => PhysicalDisks().Max(d => d.Counters?.TemperatureC));
         // la zona termica ACPI non c'è su molti PC; la temperatura vera della CPU richiede un driver (punto aperto)
         var zone = Try("zona termica", () => Wmi.Query(WmiScope, "SELECT CurrentTemperature FROM MSAcpi_ThermalZoneTemperature")
             .Select(z => (Wmi.Long(z, "CurrentTemperature") ?? 0) / 10.0 - 273.15).Where(t => t is > 5 and < 120).DefaultIfEmpty().Max());
@@ -95,7 +99,7 @@ public sealed class WindowsInsightSource(ILogger<WindowsInsightSource> logger) :
             RamTotalBytes: ramTotal,
             CpuTemperatureC: zone is > 0 ? (int)Math.Round(zone) : null,
             GpuTemperatureC: null,
-            DiskTemperatureC: diskTemp is { } dt ? (int)dt : null);
+            DiskTemperatureC: diskTemp);
     }, ct);
 
     public Task<StabilityReport> ReadStabilityAsync(int days, CancellationToken ct) => Task.Run(() =>
@@ -141,12 +145,10 @@ public sealed class WindowsInsightSource(ILogger<WindowsInsightSource> logger) :
 
     private List<DiskInfo> ReadDisks()
     {
-        var counters = Try("contatori dischi", () => Wmi.Query(StorageScope, "SELECT DeviceId, Wear, Temperature, PowerOnHours FROM MSFT_StorageReliabilityCounter")
-            .ToDictionary(c => c["DeviceId"] as string ?? "", c => c)) ?? [];
-        return Wmi.Query(StorageScope, "SELECT DeviceId, FriendlyName, MediaType, BusType, Size, HealthStatus FROM MSFT_PhysicalDisk")
-            .Select(d =>
+        return PhysicalDisks()
+            .Select(p =>
             {
-                counters.TryGetValue(d["DeviceId"] as string ?? "", out var c);
+                var (d, c) = p;
                 var media = (Wmi.Long(d, "MediaType"), Wmi.Long(d, "BusType")) switch
                 {
                     (4, 17) => "SSD NVMe", (4, _) => "SSD", (3, _) => "Disco meccanico", (_, 7) => "USB", _ => null,
@@ -156,11 +158,29 @@ public sealed class WindowsInsightSource(ILogger<WindowsInsightSource> logger) :
                     MediaType: media,
                     SizeBytes: Wmi.Long(d, "Size") ?? 0,
                     Health: (Wmi.Long(d, "HealthStatus") ?? 0) switch { 2 => "Unhealthy", 1 => "Warning", _ => "Healthy" },
-                    WearPercent: c is null ? null : (int?)Wmi.Long(c, "Wear"),
-                    TemperatureC: c is null || Wmi.Long(c, "Temperature") is not > 0 ? null : (int?)Wmi.Long(c, "Temperature"),
-                    PowerOnHours: c is null ? null : Wmi.Long(c, "PowerOnHours"));
+                    WearPercent: c?.WearPercent,
+                    TemperatureC: c?.TemperatureC,
+                    PowerOnHours: c?.PowerOnHours);
             })
             .ToList();
+    }
+
+    private readonly Lock disksGate = new();
+    private (List<(ManagementBaseObject Disk, DiskCounters? Counters)> Value, long At)? disks;
+
+    /// <summary>Dischi fisici con i contatori. Restano in memoria 30 secondi: la pagina Salute chiede la temperatura ogni 3.</summary>
+    private List<(ManagementBaseObject Disk, DiskCounters? Counters)> PhysicalDisks()
+    {
+        lock (disksGate)
+        {
+            if (disks is { } cached && Environment.TickCount64 - cached.At < 30_000) return cached.Value;
+            var value = Wmi.Query(StorageScope, "SELECT * FROM MSFT_PhysicalDisk")
+                .Select(d => (d, Try("contatori disco", () => DiskCountersReader.Read((ManagementObject)d,
+                    isNvme: Wmi.Long(d, "BusType") == 17, isHardDisk: Wmi.Long(d, "MediaType") == 3))))
+                .ToList();
+            disks = (value, Environment.TickCount64);
+            return value;
+        }
     }
 
     private static List<NetworkAdapterInfo> ReadNetwork() =>
@@ -224,7 +244,13 @@ public sealed class WindowsInsightSource(ILogger<WindowsInsightSource> logger) :
     }
 
     private static string? Clean(string? s) =>
-        string.IsNullOrWhiteSpace(s) || s.Trim() is "To Be Filled By O.E.M." or "Default string" or "System Product Name" ? null : s.Trim();
+        string.IsNullOrWhiteSpace(s) || Placeholders.Contains(s.Trim()) ? null : s.Trim();
+
+    /// <summary>Testi che i produttori lasciano nel BIOS quando non compilano il campo.</summary>
+    private static readonly HashSet<string> Placeholders = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "To Be Filled By O.E.M.", "Default string", "System Product Name", "System Serial Number", "System manufacturer", "Not Specified", "None", "N/A", "0",
+    };
 
     private T? Try<T>(string what, Func<T> read)
     {

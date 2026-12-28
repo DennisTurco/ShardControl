@@ -1,4 +1,7 @@
+using System.Runtime.Versioning;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using ShardControl.Service.Storage;
 
 namespace ShardControl.Service.Security;
@@ -21,7 +24,20 @@ public sealed class LocalApiToken(DataPaths paths)
     {
         var tmp = paths.UiToken + ".tmp";
         File.WriteAllText(tmp, Value);
+        if (OperatingSystem.IsWindows()) AllowUsersToRead(tmp);
         File.Move(tmp, paths.UiToken, overwrite: true);
+    }
+
+    /// <summary>
+    /// L'installer chiude la cartella dei dati agli utenti normali: questo è l'unico file che l'app nella barra deve leggere.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    private static void AllowUsersToRead(string path)
+    {
+        var file = new FileInfo(path);
+        var security = file.GetAccessControl();
+        security.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null), FileSystemRights.Read, AccessControlType.Allow));
+        file.SetAccessControl(security);
     }
 
     public bool IsValid(string? candidate) =>

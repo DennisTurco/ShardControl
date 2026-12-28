@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>ShardControl.Checks</RootNamespace>
+    <!-- richiesto da LibraryImport (lettura della salute dei dischi NVMe) -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\ShardControl.Contracts\ShardControl.Contracts.csproj" />
@@ -11,6 +13,9 @@
     <!-- registro eventi (stabilità, avvio): solo su Windows -->
     <PackageReference Include="System.Diagnostics.EventLog" Version="10.0.16" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Windows\DeepScan.ps1" LogicalName="DeepScan.ps1" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="ShardControl.Tests" />

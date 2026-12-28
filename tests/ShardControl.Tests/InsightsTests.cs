@@ -51,7 +51,7 @@ public sealed class InsightsApiTests : IDisposable
             b.UseSetting("ShardControl:GestioProBaseUrl", "");
         });
         client = factory.CreateClient();
-        client.DefaultRequestHeaders.Add(LocalApiToken.HeaderName, File.ReadAllText(Path.Combine(dir.Path, "ui-token")));
+        client.DefaultRequestHeaders.Add(LocalApiToken.HeaderName, factory.Services.GetRequiredService<LocalApiToken>().Value);
     }
 
     public void Dispose()

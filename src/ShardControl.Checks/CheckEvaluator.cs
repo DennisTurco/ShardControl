@@ -16,7 +16,7 @@ public static class CheckEvaluator
             Antivirus(s.Defender, s.ThirdPartyAntivirus),
             Threats(s.Defender, s.ThirdPartyAntivirus),
             FirewallCheck(s.Firewall),
-            Updates(s.PendingUpdates),
+            Updates(s.Updates),
             RansomwareShieldCheck(s.Defender, s.ThirdPartyAntivirus),
             FullScanCheck(s.Defender, s.ThirdPartyAntivirus),
             DiskCheck(s.Disk),
@@ -79,13 +79,28 @@ public static class CheckEvaluator
         _ => name,
     };
 
-    internal static CheckResult Updates(int? pending)
+    internal static CheckResult Updates(UpdateStatus? updates)
     {
         const string title = "Aggiornamenti di Windows";
-        if (pending is null)
+        if (updates is null)
             return new(WindowsUpdate, title, CheckStatus.Unavailable, "Non è stato possibile controllare gli aggiornamenti");
+        var pending = updates.Pending;
+        if (updates.AwaitingRestart > 0)
+        {
+            var restart = updates.AwaitingRestart == 1
+                ? "Riavvia il PC per completare 1 aggiornamento"
+                : $"Riavvia il PC per completare {updates.AwaitingRestart} aggiornamenti";
+            return new(WindowsUpdate, title, CheckStatus.Warning, pending > 0 ? $"{restart} · altri {pending} in attesa" : restart,
+                pending > Threshold.MaxPendingUpdates ? Penalty.PendingUpdates : Penalty.RestartRequired,
+                new FixOption(Fixes.OpenWindowsUpdate, "Apri Windows Update", FixKind.OpenUri, Fixes.WindowsUpdateUri));
+        }
         if (pending == 0)
-            return new(WindowsUpdate, title, CheckStatus.Ok, "Tutto aggiornato");
+            return new(WindowsUpdate, title, CheckStatus.Ok, updates.Optional switch
+            {
+                0 => "Tutto aggiornato",
+                1 => "Aggiornato · 1 aggiornamento facoltativo disponibile",
+                var n => $"Aggiornato · {n} aggiornamenti facoltativi disponibili",
+            });
         var fix = new FixOption(Fixes.OpenWindowsUpdate, "Aggiorna", FixKind.OpenUri, Fixes.WindowsUpdateUri);
         return pending > Threshold.MaxPendingUpdates
             ? new(WindowsUpdate, title, CheckStatus.Warning, $"{pending} aggiornamenti in attesa", Penalty.PendingUpdates, fix)

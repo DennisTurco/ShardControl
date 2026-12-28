@@ -90,15 +90,36 @@ public class CheckEvaluatorTests
     [InlineData(3, CheckStatus.Warning, CheckCatalog.Penalty.PendingUpdates)]
     public void Updates_penalize_only_above_threshold(int pending, CheckStatus status, int penalty)
     {
-        var result = CheckEvaluator.Updates(pending);
+        var result = CheckEvaluator.Updates(new UpdateStatus(pending));
         Assert.Equal(status, result.Status);
         Assert.Equal(penalty, result.Penalty);
+    }
+
+    [Theory]
+    [InlineData(0, 6, CheckCatalog.Penalty.RestartRequired, "Riavvia il PC per completare 6 aggiornamenti")]
+    [InlineData(1, 1, CheckCatalog.Penalty.RestartRequired, "Riavvia il PC per completare 1 aggiornamento · altri 1 in attesa")]
+    [InlineData(3, 1, CheckCatalog.Penalty.PendingUpdates, "Riavvia il PC per completare 1 aggiornamento · altri 3 in attesa")]
+    public void Pending_restart_is_never_up_to_date(int pending, int restart, int penalty, string detail)
+    {
+        var result = CheckEvaluator.Updates(new UpdateStatus(pending, restart, Optional: 3));
+        Assert.Equal(CheckStatus.Warning, result.Status);
+        Assert.Equal(penalty, result.Penalty);
+        Assert.Equal(detail, result.Detail);
+        Assert.Equal(FixKind.OpenUri, result.Fix?.Kind);
+    }
+
+    [Fact]
+    public void Optional_updates_are_mentioned_without_penalty()
+    {
+        var result = CheckEvaluator.Updates(new UpdateStatus(0, Optional: 3));
+        Assert.Equal(CheckStatus.Ok, result.Status);
+        Assert.Equal("Aggiornato · 3 aggiornamenti facoltativi disponibili", result.Detail);
     }
 
     [Fact]
     public void Updates_fix_opens_windows_update_in_the_user_session()
     {
-        var fix = CheckEvaluator.Updates(4).Fix;
+        var fix = CheckEvaluator.Updates(new UpdateStatus(4)).Fix;
         Assert.Equal(FixKind.OpenUri, fix?.Kind);
         Assert.Equal("ms-settings:windowsupdate", fix?.Uri);
     }

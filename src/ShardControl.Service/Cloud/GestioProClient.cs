@@ -44,6 +44,14 @@ public sealed class GestioProClient(HttpClient http, IOptions<ShardControlOption
                ?? throw new GestioProUnavailableException("Risposta al segnale vuota");
     }
 
+    /// <summary>Null se per questo PC non c'è niente (versione Base).</summary>
+    public async Task<ShardStats?> StatsAsync(string deviceToken, CancellationToken ct)
+    {
+        using var response = await SendAsync<object?>(HttpMethod.Get, "stats", deviceToken, null, ct);
+        await EnsureSuccess(response);
+        return response.StatusCode == HttpStatusCode.NoContent ? null : await response.Content.ReadFromJsonAsync<ShardStats>(json, ct);
+    }
+
     public async Task ReportEmergencyAsync(string deviceToken, EmergencyReportRequest request, CancellationToken ct)
     {
         using var response = await SendAsync(HttpMethod.Post, "emergency", deviceToken, request, ct);
@@ -64,7 +72,7 @@ public sealed class GestioProClient(HttpClient http, IOptions<ShardControlOption
         var baseUri = new Uri(options.Value.GestioProBaseUrl!.TrimEnd('/') + "/");
         using var request = new HttpRequestMessage(method, new Uri(baseUri, BasePath + path))
         {
-            Content = JsonContent.Create(body, options: json),
+            Content = body is null ? null : JsonContent.Create(body, options: json),
         };
         if (deviceToken is not null)
             request.Headers.Authorization = new AuthenticationHeaderValue("Device", deviceToken);

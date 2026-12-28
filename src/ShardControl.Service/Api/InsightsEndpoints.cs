@@ -1,3 +1,4 @@
+using ShardControl.Service.Cloud;
 using ShardControl.Service.Core;
 using ShardControl.Service.Security;
 
@@ -15,6 +16,7 @@ public static class InsightsEndpoints
         api.MapGet("/health/stability", async (InsightsService insights, CancellationToken ct) => Results.Ok(await insights.StabilityAsync(ct)));
         api.MapGet("/health/cpu", (InsightsService insights) => Results.Ok(insights.CpuLastWeek()));
         api.MapGet("/stats", (InsightsService insights) => Results.Ok(insights.Stats()));
+        api.MapGet("/stats/shard", async (DeviceService device, CancellationToken ct) => await device.ShardStatsAsync(ct) is { } stats ? Results.Ok(stats) : Results.NoContent());
         api.MapGet("/events", (InsightsService insights) => Results.Ok(insights.Events()));
 
         api.MapGet("/emergency", (EmergencyService emergency) => Results.Ok(emergency.Current));
