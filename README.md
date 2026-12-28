@@ -144,7 +144,7 @@ Un MSI per tutti gli utenti del PC, con .NET incluso: servizio Windows `ShardCon
 Fatto (fase 1, parte principale):
 - check-up con 11 controlli (antivirus, minacce, firewall, aggiornamenti, scudo anti-ransomware, scansione completa, disco, UAC, SMBv1, supporto di Windows, backup) e Shard Score;
 - backup di Backup Manager: il servizio cerca il suo database SQLite nei profili degli utenti e ne legge una **copia** temporanea (mai l'originale). Un backup automatico in ritardo di 2 giorni, in pausa per abbonamento scaduto o fermo perché il programma è chiuso toglie 10 punti; chi non usa Backup Manager non perde punti. I nomi dei backup non riusciti compaiono nel check-up, quindi sui PC collegati arrivano anche a GestioPro (i percorsi no). Se in Backup Manager cambiano percorso o tabelle va aggiornato `BackupManagerReader`;
-- la scansione approfondita non segnala i programmi di Shard senza firma (Backup Manager, RemindMe): li riconosce dall'impronta SHA-256 in `ShardPrograms`. **A ogni loro rilascio va aggiunta l'impronta nuova**, altrimenti tornano tra quelli da controllare;
+- la scansione approfondita non segnala i programmi di Shard senza firma (Backup Manager, RemindMe, DailyPill, GestioPro): li riconosce dall'impronta SHA-256 in `ShardPrograms`. **A ogni loro rilascio va aggiunta l'impronta nuova**, altrimenti tornano tra quelli da controllare;
 - correzioni con un clic e "Correggi tutto" con punteggio prima e dopo;
 - scansioni rapida e completa con Defender;
 - storico locale e grafico a 90 giorni;
